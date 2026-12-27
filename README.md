@@ -18,24 +18,37 @@ A Spring Boot 4 web application (Java 17) built for safe laptop temporary file c
   - Persisted H2 audit log and configurable background maintenance schedule
 
 ## Running Locally
-For standard user temp, browser caches, process inspection, and RAM trim:
+### Windows 10 / 11
+For standard user temp, browser caches (Default and `Profile *` folders), process inspection, and RAM trim:
 ```bat
 run-app.bat
 ```
+*(Auto-detects `JAVA_HOME`, `java.exe` on `PATH`, or installed JDKs under `Program Files`.)*
+
 For full Administrator privileges (direct `ipconfig /flushdns` without UAC prompts and `C:\Windows\Temp` cleanup):
 ```bat
 run-as-admin.bat
 ```
-Or via Gradle Wrapper:
-```powershell
-$env:JAVA_HOME = "C:\Program Files\Java\jdk-17"
-.\gradlew.bat bootRun
+
+### macOS & Linux
+```bash
+chmod +x run-app.sh gradlew
+./run-app.sh
 ```
-Build executable JAR and run tests:
+Supports native OS temp/log/crash/browser-cache paths, Trash opt-in cleanup, battery & uptime telemetry (`pmset`/`sysctl` on macOS, `/sys/class/power_supply`/`/proc/uptime` on Linux), startup entries (`~/Library/LaunchAgents`, `~/.config/autostart`), and DNS flush (`dscacheutil` / `resolvectl`).
+
+### Build & Run via Gradle Wrapper
 ```powershell
 .\gradlew.bat clean test bootJar
 java -jar build\libs\laptop-optimizer-0.0.1-SNAPSHOT.jar
 ```
+
+### Package a Standalone Windows App (No Java Required on Target Laptop)
+```powershell
+.\scripts\build-windows-app.ps1
+```
+Creates `build\dist\PulseClean\PulseClean.exe` with a bundled JRE using JDK `jpackage` (pass `-InstallerType exe` or `-InstallerType msi` if WiX Toolset is installed).
+
 Then open `http://127.0.0.1:8090` in your browser.
 
 ## Deploying a Public Demo on Render

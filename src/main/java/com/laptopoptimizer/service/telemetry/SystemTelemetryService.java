@@ -31,6 +31,8 @@ public class SystemTelemetryService {
     private static final Duration POWER_CACHE_TTL = Duration.ofSeconds(15);
     private static final Pattern BATTERY_PATTERN = Pattern.compile("CHARGE=(\\d+|NONE)\\s+STATUS=(\\d+|NONE)");
     private static final Pattern ACTIVE_PLAN_PATTERN = Pattern.compile("\\(([^)]+)\\)\\s*\\*");
+    private static final Pattern MAC_BATT_PATTERN = Pattern.compile("(\\d+)%\\s*;\\s*([^;]+)");
+    private static final Pattern MAC_BOOT_SEC_PATTERN = Pattern.compile("sec\\s*=\\s*(\\d+)");
 
     private final WindowsCommandExecutor commandExecutor;
     private final OptimizerProperties properties;
@@ -117,6 +119,9 @@ public class SystemTelemetryService {
                     "([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)"
             );
             elevated = res.isSuccess() && "true".equalsIgnoreCase(res.stdout().trim());
+        } else if (commandExecutor.isMac() || commandExecutor.isLinux()) {
+            WindowsCommandExecutor.CommandResult res = commandExecutor.execute(List.of("id", "-u"));
+            elevated = res.isSuccess() && "0".equals(res.stdout().trim());
         }
         cachedElevated = elevated;
         return elevated;
@@ -168,8 +173,14 @@ public class SystemTelemetryService {
     }
 
     private CachedPowerMetadata fetchPowerMetadata(Instant now) {
+        if (commandExecutor.isMac()) {
+            return fetchMacPowerMetadata(now);
+        }
+        if (commandExecutor.isLinux()) {
+            return fetchLinuxPowerMetadata(now);
+        }
         if (!commandExecutor.isWindows()) {
-            return new CachedPowerMetadata(now, null, "Desktop / Non-Windows", "System Default");
+            return new CachedPowerMetadata(now, null, "Desktop / Host", "System Default");
         }
 
         Integer batteryPercent = null;
@@ -211,6 +222,53 @@ public class SystemTelemetryService {
         };
     }
 
+    private CachedPowerMetadata fetchMacPowerMetadata(Instant now) {
+        Integer batteryPercent = null;
+        String batteryStatus = "AC Power / Desktop";
+        WindowsCommandExecutor.CommandResult res = commandExecutor.execute(List.of("pmset", "-g", "batt"));
+        if (res.isSuccess()) {
+            Matcher m = MAC_BATT_PATTERN.matcher(res.stdout());
+            if (m.find()) {
+                batteryPercent = Integer.parseInt(m.group(1));
+                String raw = m.group(2).trim().toLowerCase();
+                if (raw.contains("discharg")) {
+                    batteryStatus = "On Battery";
+                } else if (raw.contains("charg") && !raw.contains("not")) {
+                    batteryStatus = "Charging";
+                } else if (raw.contains("charged")) {
+                    batteryStatus = "Fully Charged";
+                } else {
+                    batteryStatus = "Plugged In";
+                }
+            }
+        }
+        return new CachedPowerMetadata(now, batteryPercent, batteryStatus, "macOS Power");
+    }
+
+    private CachedPowerMetadata fetchLinuxPowerMetadata(Instant now) {
+        Integer batteryPercent = null;
+        String batteryStatus = "AC Power / Cloud";
+        Path powerRoot = Path.of("/sys/class/power_supply");
+        if (Files.isDirectory(powerRoot)) {
+            try (var entries = Files.list(powerRoot)) {
+                for (Path entry : entries.toList()) {
+                    if (!entry.getFileName().toString().startsWith("BAT")) {
+                        continue;
+                    }
+                    Path capFile = entry.resolve("capacity");
+                    Path statFile = entry.resolve("status");
+                    if (Files.isReadable(capFile)) {
+                        batteryPercent = Integer.parseInt(Files.readString(capFile).trim());
+                        batteryStatus = Files.isReadable(statFile) ? Files.readString(statFile).trim() : "Battery Active";
+                        break;
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return new CachedPowerMetadata(now, batteryPercent, batteryStatus, "Linux Default");
+    }
+
     private String readUptimeFormatted() {
         long seconds = 0L;
         if (commandExecutor.isWindows()) {
@@ -229,6 +287,24 @@ public class SystemTelemetryService {
             }
             if (boot != null) {
                 seconds = Math.max(0L, Duration.between(boot, Instant.now()).getSeconds());
+            }
+        } else if (commandExecutor.isLinux()) {
+            Path procUptime = Path.of("/proc/uptime");
+            if (Files.isReadable(procUptime)) {
+                try {
+                    String first = Files.readString(procUptime).trim().split("\\s+")[0];
+                    seconds = (long) Double.parseDouble(first);
+                } catch (Exception ignored) {
+                }
+            }
+        } else if (commandExecutor.isMac()) {
+            WindowsCommandExecutor.CommandResult res = commandExecutor.execute(List.of("sysctl", "-n", "kern.boottime"));
+            if (res.isSuccess()) {
+                Matcher m = MAC_BOOT_SEC_PATTERN.matcher(res.stdout());
+                if (m.find()) {
+                    long bootEpoch = Long.parseLong(m.group(1));
+                    seconds = Math.max(0L, Instant.now().getEpochSecond() - bootEpoch);
+                }
             }
         }
         if (seconds <= 0) {

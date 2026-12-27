@@ -166,4 +166,41 @@ class PerformanceBoosterServiceTest {
         assertFalse(res.requiresElevation());
         verify(executor).executePowerShell(any(), anyInt());
     }
+
+    @Test
+    void flushDnsUsesDscacheutilOnMac() {
+        WindowsCommandExecutor executor = mock(WindowsCommandExecutor.class);
+        when(executor.isWindows()).thenReturn(false);
+        when(executor.isMac()).thenReturn(true);
+        when(executor.execute(List.of("dscacheutil", "-flushcache")))
+                .thenReturn(new WindowsCommandExecutor.CommandResult(0, "", "", false));
+
+        PerformanceBoosterService booster = new PerformanceBoosterService(
+                executor, mock(SystemTelemetryService.class), mock(TempCleanupService.class),
+                mock(CleanupTargetRegistry.class), mock(PowerPlanService.class), mock(OptimizationHistoryService.class)
+        );
+
+        PerformanceActionResult res = booster.flushDns();
+        assertTrue(res.success());
+        verify(executor).execute(List.of("dscacheutil", "-flushcache"));
+    }
+
+    @Test
+    void flushDnsUsesResolvectlOnLinux() {
+        WindowsCommandExecutor executor = mock(WindowsCommandExecutor.class);
+        when(executor.isWindows()).thenReturn(false);
+        when(executor.isMac()).thenReturn(false);
+        when(executor.isLinux()).thenReturn(true);
+        when(executor.execute(List.of("resolvectl", "flush-caches")))
+                .thenReturn(new WindowsCommandExecutor.CommandResult(0, "", "", false));
+
+        PerformanceBoosterService booster = new PerformanceBoosterService(
+                executor, mock(SystemTelemetryService.class), mock(TempCleanupService.class),
+                mock(CleanupTargetRegistry.class), mock(PowerPlanService.class), mock(OptimizationHistoryService.class)
+        );
+
+        PerformanceActionResult res = booster.flushDns();
+        assertTrue(res.success());
+        verify(executor).execute(List.of("resolvectl", "flush-caches"));
+    }
 }

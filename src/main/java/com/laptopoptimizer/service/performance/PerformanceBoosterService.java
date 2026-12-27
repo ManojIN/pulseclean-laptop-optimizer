@@ -166,14 +166,44 @@ public class PerformanceBoosterService {
 
     private PerformanceActionResult flushDnsInternal(boolean recordHistory, boolean allowElevationPrompt) {
         long startNs = System.nanoTime();
+        if (commandExecutor.isMac()) {
+            WindowsCommandExecutor.CommandResult macRes = commandExecutor.execute(List.of("dscacheutil", "-flushcache"));
+            long durationMs = (System.nanoTime() - startNs) / 1_000_000L;
+            boolean ok = macRes.isSuccess();
+            String msg = ok
+                    ? "macOS directory service DNS cache flushed (run 'sudo killall -HUP mDNSResponder' if needed for system resolver)."
+                    : "macOS DNS flush failed: " + (macRes.stderr().isBlank() ? macRes.stdout() : macRes.stderr());
+            if (recordHistory) {
+                historyService.record(OperationType.DNS_FLUSH, ok ? OperationStatus.SUCCESS : OperationStatus.FAILED,
+                        msg, 0, 0, 0, 0.0, durationMs, macRes.stdout());
+            }
+            return new PerformanceActionResult("DNS_FLUSH", ok, false, msg, 0, 0, 0, durationMs, macRes.stdout());
+        }
+        if (commandExecutor.isLinux()) {
+            WindowsCommandExecutor.CommandResult linuxRes = commandExecutor.execute(List.of("resolvectl", "flush-caches"));
+            long durationMs = (System.nanoTime() - startNs) / 1_000_000L;
+            boolean ok = linuxRes.isSuccess();
+            boolean needsAuth = !ok && isElevationError(linuxRes);
+            String err = linuxRes.stderr().isBlank() ? linuxRes.stdout() : linuxRes.stderr();
+            String msg = ok
+                    ? "Linux systemd-resolved DNS cache flushed successfully."
+                    : (needsAuth
+                        ? "DNS flush requires root/sudo permission on Linux ('sudo resolvectl flush-caches')."
+                        : "Linux DNS flush unavailable: " + err);
+            if (recordHistory) {
+                historyService.record(OperationType.DNS_FLUSH, ok ? OperationStatus.SUCCESS : OperationStatus.FAILED,
+                        msg, 0, 0, 0, 0.0, durationMs, err);
+            }
+            return new PerformanceActionResult("DNS_FLUSH", ok, needsAuth, msg, 0, 0, 0, durationMs, err);
+        }
         if (!commandExecutor.isWindows()) {
             return new PerformanceActionResult(
                     "DNS_FLUSH",
                     false,
                     false,
-                    "ipconfig /flushdns is only available on Windows.",
+                    "DNS cache flush is not supported on this OS.",
                     0, 0, 0, 0,
-                    "Non-Windows host"
+                    "Unsupported OS"
             );
         }
 
@@ -272,7 +302,7 @@ public class PerformanceBoosterService {
                 Thread.currentThread().interrupt();
             }
         } else {
-            details = "JVM GC triggered (Windows psapi EmptyWorkingSet skipped on non-Windows host).";
+            details = "JVM GC triggered (macOS/Linux manage native process working sets automatically).";
         }
 
         double afterFreeMb = telemetryService.getFreeRamMb();

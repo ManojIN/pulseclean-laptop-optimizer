@@ -20,6 +20,14 @@ class CleanupSafetyValidatorTest {
         assertFalse(validator.isSafeTargetRoot(Path.of("C:\\Windows\\System32"), false));
         assertFalse(validator.isSafeTargetRoot(Path.of("C:\\Users"), false));
         assertFalse(validator.isSafeTargetRoot(Path.of(System.getProperty("user.home")), false));
+        assertFalse(validator.isSafeTargetRoot(Path.of("/"), false));
+    }
+
+    @Test
+    void rejectsMacOsAndLinuxProtectedFiles(@TempDir Path tempDir) throws Exception {
+        Path root = Files.createDirectory(tempDir.resolve("safe-cache"));
+        Path dsStore = Files.writeString(root.resolve(".DS_Store"), "finder");
+        assertFalse(validator.isSafeDeletableFile(root, dsStore));
     }
 
     @Test

@@ -8,13 +8,18 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Enforces strict filesystem safety boundaries before scanning or deleting temp/cache files.
+ * Enforces strict filesystem safety boundaries before scanning or deleting temp/cache files
+ * across Windows, macOS, and Linux.
  */
 @Component
 public class CleanupSafetyValidator {
 
     private static final Set<String> PROTECTED_EXTENSIONS = Set.of(".sys", ".drv", ".dll", ".exe");
-    private static final Set<String> PROTECTED_FILENAMES = Set.of("desktop.ini", "ntuser.dat", "thumbs.db");
+    private static final Set<String> PROTECTED_FILENAMES = Set.of("desktop.ini", "ntuser.dat", "thumbs.db", ".ds_store");
+    private static final Set<String> PROTECTED_UNIX_ROOTS = Set.of(
+            "/system", "/usr", "/bin", "/sbin", "/etc", "/lib", "/lib64",
+            "/var", "/applications", "/users", "/home", "/library"
+    );
 
     public boolean isSafeTargetRoot(Path rootPath, boolean allowTestOverride) {
         if (rootPath == null) {
@@ -39,7 +44,10 @@ public class CleanupSafetyValidator {
                     || lower.equals("c:\\users")
                     || lower.equals("c:\\program files")
                     || lower.equals("c:\\program files (x86)")
-                    || lower.startsWith(winDir + "\\system32")) {
+                    || lower.startsWith(winDir + "\\system32")
+                    || PROTECTED_UNIX_ROOTS.contains(lower)
+                    || lower.startsWith("/system/")
+                    || lower.startsWith("/usr/")) {
                 return false;
             }
         }
@@ -61,8 +69,9 @@ public class CleanupSafetyValidator {
         if (PROTECTED_FILENAMES.contains(fileName)) {
             return false;
         }
+        String rootLower = normalizedRoot.toString().toLowerCase(Locale.ROOT);
         for (String ext : PROTECTED_EXTENSIONS) {
-            if (fileName.endsWith(ext) && normalizedRoot.toString().toLowerCase(Locale.ROOT).contains("\\windows\\")) {
+            if (fileName.endsWith(ext) && rootLower.contains("\\windows\\")) {
                 return false;
             }
         }

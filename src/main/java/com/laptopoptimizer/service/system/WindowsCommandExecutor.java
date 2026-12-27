@@ -15,6 +15,14 @@ public interface WindowsCommandExecutor {
 
     boolean isWindows();
 
+    default boolean isMac() {
+        return false;
+    }
+
+    default boolean isLinux() {
+        return false;
+    }
+
     record CommandResult(int exitCode, String stdout, String stderr, boolean timedOut) {
         public boolean isSuccess() {
             return !timedOut && exitCode == 0;

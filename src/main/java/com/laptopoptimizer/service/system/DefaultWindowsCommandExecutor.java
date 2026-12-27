@@ -32,6 +32,18 @@ public class DefaultWindowsCommandExecutor implements WindowsCommandExecutor {
     }
 
     @Override
+    public boolean isMac() {
+        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+        return os.contains("mac") || os.contains("darwin");
+    }
+
+    @Override
+    public boolean isLinux() {
+        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+        return os.contains("nux") || os.contains("nix") || os.contains("aix");
+    }
+
+    @Override
     public CommandResult executePowerShell(String script) {
         return executePowerShell(script, properties.getCommandTimeoutSeconds());
     }
