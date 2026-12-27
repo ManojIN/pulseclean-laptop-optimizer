@@ -4,9 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PulseClean — Laptop Temp Cleanup &amp; Performance Suite</title>
-    <link rel="stylesheet" href="/css/app.css?v=7">
+    <link rel="stylesheet" href="/css/app.css?v=8">
 </head>
-<body>
+<body th:attr="data-portal-mode=${portalMode}">
 <div class="ambient-bg" aria-hidden="true">
     <span class="ambient-orb orb-1"></span>
     <span class="ambient-orb orb-2"></span>
@@ -39,6 +39,168 @@
         </a>
     </div>
 </section>
+
+<!-- Cloud Download Portal & Browser-Reported Device Specs (shown when optimizer.portal-mode=true) -->
+<main class="portal-shell" id="cloudPortal" aria-hidden="true">
+    <header class="topbar portal-topbar">
+        <div class="brand-group">
+            <div class="brand-mark" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M12 2L4 6v6c0 5.25 3.4 10.15 8 11.4 4.6-1.25 8-6.15 8-11.4V6l-8-4z"/>
+                    <path d="M9 12l2 2 4-4"/>
+                </svg>
+            </div>
+            <div>
+                <div class="brand-title-row">
+                    <h1>PulseClean</h1>
+                    <span class="host-pill">Desktop App Portal</span>
+                    <span class="privilege-pill admin">Local-First Privacy</span>
+                </div>
+                <p class="brand-subtitle">Laptop Temp Cleanup &amp; Performance Suite for Windows, macOS &amp; Linux</p>
+            </div>
+        </div>
+        <div class="topbar-actions">
+            <a class="btn btn-secondary" href="https://github.com/ManojIN/pulseclean-laptop-optimizer" target="_blank" rel="noopener noreferrer">
+                View on GitHub
+            </a>
+            <a class="btn btn-turbo" href="https://github.com/ManojIN/pulseclean-laptop-optimizer/releases/latest/download/PulseClean-Windows-x64.zip" rel="noopener noreferrer">
+                <span class="pulse-dot"></span>
+                <span>Download for Windows</span>
+            </a>
+        </div>
+    </header>
+
+    <section class="portal-hero card">
+        <div class="portal-hero-copy">
+            <span class="portal-eyebrow">Why download instead of running in the cloud?</span>
+            <h2>Clean &amp; Boost <em>Your Own</em> Laptop Safely</h2>
+            <p>
+                Web browsers strictly block cloud websites from touching your local temp folders, processes, or DNS cache.
+                Run PulseClean locally on your laptop to get real-time CPU/RAM telemetry, safe temp &amp; browser-cache cleanup,
+                and one-click Turbo Boost — with zero data sent to any external server.
+            </p>
+            <div class="portal-cta-row">
+                <a class="btn btn-turbo" href="https://github.com/ManojIN/pulseclean-laptop-optimizer/releases/latest/download/PulseClean-Windows-x64.zip" rel="noopener noreferrer">
+                    Download Standalone Windows App (.zip)
+                </a>
+                <a class="btn btn-secondary" href="https://github.com/ManojIN/pulseclean-laptop-optimizer/archive/refs/heads/main.zip" rel="noopener noreferrer">
+                    Download Source ZIP (All OS)
+                </a>
+            </div>
+            <p class="portal-note">Windows standalone bundle includes Java 17 — extract, run <code>PulseClean.exe</code>, and open <code>http://127.0.0.1:8090</code>.</p>
+        </div>
+    </section>
+
+    <section class="card portal-specs-card" aria-label="Your Browser-Reported Device Specs">
+        <div class="card-header">
+            <div>
+                <h2 class="section-title">Your Device Snapshot (Read Directly From Your Browser)</h2>
+                <p class="section-sub">Basic hardware details exposed safely by your browser — never uploaded to Render or any server</p>
+            </div>
+            <span class="mono-pill" id="portalDetectedBadge">Detecting...</span>
+        </div>
+        <div class="portal-specs-grid">
+            <article class="portal-spec-tile">
+                <span class="kv-k">Operating System</span>
+                <strong class="portal-spec-val" id="portalOsVal">Detecting...</strong>
+                <span class="portal-spec-sub" id="portalArchVal">--</span>
+            </article>
+            <article class="portal-spec-tile">
+                <span class="kv-k">Logical CPU Cores</span>
+                <strong class="portal-spec-val" id="portalCoresVal">--</strong>
+                <span class="portal-spec-sub">Via Hardware Concurrency API</span>
+            </article>
+            <article class="portal-spec-tile">
+                <span class="kv-k">Approx. Memory (RAM)</span>
+                <strong class="portal-spec-val" id="portalRamVal">--</strong>
+                <span class="portal-spec-sub" id="portalRamSub">Browser-rounded estimate</span>
+            </article>
+            <article class="portal-spec-tile">
+                <span class="kv-k">Battery Status</span>
+                <strong class="portal-spec-val" id="portalBatteryVal">--</strong>
+                <span class="portal-spec-sub" id="portalBatterySub">Live Battery API</span>
+            </article>
+            <article class="portal-spec-tile">
+                <span class="kv-k">Display &amp; Network</span>
+                <strong class="portal-spec-val" id="portalScreenVal">--</strong>
+                <span class="portal-spec-sub" id="portalNetVal">--</span>
+            </article>
+        </div>
+        <p class="portal-privacy-note">
+            To view exact live RAM/CPU graphs, running apps, startup items, and reclaimable temp gigabytes on this laptop, run PulseClean locally below.
+        </p>
+    </section>
+
+    <section class="portal-downloads-grid" aria-label="Download and Setup by Operating System">
+        <article class="card portal-os-card" id="portalCardWindows">
+            <div class="card-header">
+                <h3>Windows 10 / 11</h3>
+                <span class="pill-tag ready hidden" id="portalBadgeWindows">Recommended for you</span>
+            </div>
+            <p class="target-desc">Full support: User Temp, System Temp, Chrome/Edge multi-profile cache, Crash Dumps, Recycle Bin, DNS flush (UAC/Admin), RAM trim &amp; power plans.</p>
+            <div class="portal-cmd-box">
+                <code>run-app.bat &nbsp; (or run-as-admin.bat)</code>
+                <button type="button" class="mini-action-btn copy-cmd-btn" data-copy="git clone https://github.com/ManojIN/pulseclean-laptop-optimizer.git && cd pulseclean-laptop-optimizer && run-app.bat">Copy CLI</button>
+            </div>
+            <a class="btn btn-primary" href="https://github.com/ManojIN/pulseclean-laptop-optimizer/releases/latest/download/PulseClean-Windows-x64.zip" rel="noopener noreferrer">
+                Download PulseClean.exe (.zip)
+            </a>
+        </article>
+
+        <article class="card portal-os-card" id="portalCardMac">
+            <div class="card-header">
+                <h3>macOS</h3>
+                <span class="pill-tag ready hidden" id="portalBadgeMac">Recommended for you</span>
+            </div>
+            <p class="target-desc">Native temp, <code>~/Library/Logs</code>, DiagnosticReports, Chrome/Edge cache, Trash opt-in, LaunchAgents startup list, <code>pmset</code> battery &amp; <code>dscacheutil</code> DNS flush.</p>
+            <div class="portal-cmd-box">
+                <code>chmod +x run-app.sh gradlew &amp;&amp; ./run-app.sh</code>
+                <button type="button" class="mini-action-btn copy-cmd-btn" data-copy="git clone https://github.com/ManojIN/pulseclean-laptop-optimizer.git && cd pulseclean-laptop-optimizer && chmod +x run-app.sh gradlew && ./run-app.sh">Copy CLI</button>
+            </div>
+            <a class="btn btn-secondary" href="https://github.com/ManojIN/pulseclean-laptop-optimizer/archive/refs/heads/main.zip" rel="noopener noreferrer">
+                Download Source ZIP (Java 17+)
+            </a>
+        </article>
+
+        <article class="card portal-os-card" id="portalCardLinux">
+            <div class="card-header">
+                <h3>Linux</h3>
+                <span class="pill-tag ready hidden" id="portalBadgeLinux">Recommended for you</span>
+            </div>
+            <p class="target-desc">Native <code>/tmp</code>, thumbnail &amp; browser caches, Trash opt-in, <code>~/.config/autostart</code> inspection, <code>/proc/uptime</code>, battery sysfs &amp; <code>resolvectl</code> DNS flush.</p>
+            <div class="portal-cmd-box">
+                <code>chmod +x run-app.sh gradlew &amp;&amp; ./run-app.sh</code>
+                <button type="button" class="mini-action-btn copy-cmd-btn" data-copy="git clone https://github.com/ManojIN/pulseclean-laptop-optimizer.git && cd pulseclean-laptop-optimizer && chmod +x run-app.sh gradlew && ./run-app.sh">Copy CLI</button>
+            </div>
+            <a class="btn btn-secondary" href="https://github.com/ManojIN/pulseclean-laptop-optimizer/archive/refs/heads/main.zip" rel="noopener noreferrer">
+                Download Source ZIP (Java 17+)
+            </a>
+        </article>
+    </section>
+
+    <section class="portal-features-grid" aria-label="Included Desktop Features">
+        <article class="card portal-feature-card">
+            <div class="action-icon icon-cyan">TMP</div>
+            <h3>Safe Temp &amp; Cache Cleaner</h3>
+            <p>Allowlisted folders, age safety filters (default 24h), symlink protection, dry-run simulation, and largest-file inspection.</p>
+        </article>
+        <article class="card portal-feature-card">
+            <div class="action-icon icon-emerald">CPU</div>
+            <h3>Live Hardware Telemetry</h3>
+            <p>Real-time Health Score ring, smooth curved CPU &amp; RAM sparklines, disk space overview, uptime, and battery status.</p>
+        </article>
+        <article class="card portal-feature-card">
+            <div class="action-icon icon-amber">BST</div>
+            <h3>One-Click Turbo Boost</h3>
+            <p>Coordinates temp cleanup, DNS cache flushing, idle process RAM working-set trim, and Windows power plan switching.</p>
+        </article>
+        <article class="card portal-feature-card">
+            <div class="action-icon icon-cyan">LOG</div>
+            <h3>Startup, Processes &amp; Schedules</h3>
+            <p>Protected OS-safe process manager, startup boot-impact analyzer, persistent H2 audit log, and scheduled auto-cleanup.</p>
+        </article>
+    </section>
+</main>
 
 <div class="app-shell">
     <!-- Top Header / Command Bar -->
@@ -462,6 +624,6 @@
     </div>
 </div>
 
-<script src="/js/app.js?v=7"></script>
+<script src="/js/app.js?v=8"></script>
 </body>
 </html>

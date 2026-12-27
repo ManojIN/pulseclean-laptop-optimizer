@@ -43,9 +43,123 @@
         if (gate) gate.setAttribute("aria-hidden", "false");
     }
 
+    function isPortalMode() {
+        return document.body && document.body.dataset.portalMode === "true";
+    }
+
+    async function activateCloudPortal() {
+        document.body.classList.add("portal-active");
+        const portal = $("cloudPortal");
+        if (portal) portal.setAttribute("aria-hidden", "false");
+
+        // Bind copy-to-clipboard buttons
+        document.querySelectorAll(".copy-cmd-btn").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+                try {
+                    await navigator.clipboard.writeText(btn.dataset.copy || "");
+                    showToast("Setup command copied to clipboard.", "success");
+                } catch {
+                    showToast("Could not access clipboard — copy manually from README.", "info");
+                }
+            });
+        });
+
+        // Detect visitor OS from browser APIs (never reads Render server specs)
+        let platformLabel = navigator.platform || "Desktop";
+        let archLabel = "64-bit browser";
+        const ua = navigator.userAgent || "";
+        let osKey = "unknown";
+
+        if (navigator.userAgentData && typeof navigator.userAgentData.getHighEntropyValues === "function") {
+            try {
+                const hints = await navigator.userAgentData.getHighEntropyValues(["platform", "platformVersion", "architecture", "bitness"]);
+                if (hints.platform) {
+                    platformLabel = hints.platform + (hints.platformVersion ? ` ${hints.platformVersion}` : "");
+                }
+                if (hints.architecture) {
+                    archLabel = `${hints.architecture}${hints.bitness ? ` (${hints.bitness}-bit)` : ""}`;
+                }
+            } catch {
+                // Keep fallback
+            }
+        }
+
+        const lower = (platformLabel + " " + ua).toLowerCase();
+        if (lower.includes("win")) {
+            osKey = "windows";
+            if (platformLabel === "Win32") platformLabel = "Windows";
+        } else if (lower.includes("mac") || lower.includes("darwin")) {
+            osKey = "mac";
+            if (platformLabel === "MacIntel") platformLabel = "macOS";
+        } else if (lower.includes("linux") || lower.includes("x11")) {
+            osKey = "linux";
+        }
+
+        $("portalOsVal").textContent = platformLabel;
+        $("portalArchVal").textContent = archLabel;
+        $("portalDetectedBadge").textContent = osKey === "unknown" ? "Browser Device" : `Detected: ${osKey.toUpperCase()}`;
+
+        const cardMap = {
+            windows: ["portalCardWindows", "portalBadgeWindows"],
+            mac: ["portalCardMac", "portalBadgeMac"],
+            linux: ["portalCardLinux", "portalBadgeLinux"]
+        };
+        if (cardMap[osKey]) {
+            $(cardMap[osKey][0])?.classList.add("recommended");
+            $(cardMap[osKey][1])?.classList.remove("hidden");
+        }
+
+        // Logical CPU cores
+        $("portalCoresVal").textContent = navigator.hardwareConcurrency
+            ? `${navigator.hardwareConcurrency} cores`
+            : "Unavailable";
+
+        // Approximate RAM (Chromium exposes rounded GB via Device Memory API)
+        if (navigator.deviceMemory) {
+            $("portalRamVal").textContent = `~${navigator.deviceMemory} GB`;
+            $("portalRamSub").textContent = "Browser-capped estimate (Device Memory API)";
+        } else {
+            $("portalRamVal").textContent = "Hidden by browser";
+            $("portalRamSub").textContent = "Firefox/Safari restrict RAM exposure";
+        }
+
+        // Display & Network
+        $("portalScreenVal").textContent = `${window.screen.width} × ${window.screen.height}`;
+        const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+        const netLabel = navigator.onLine
+            ? (conn && conn.effectiveType ? `Online (${conn.effectiveType.toUpperCase()})` : "Online")
+            : "Offline";
+        $("portalNetVal").textContent = netLabel;
+
+        // Battery Status API (supported in Chromium browsers)
+        if (typeof navigator.getBattery === "function") {
+            try {
+                const bat = await navigator.getBattery();
+                const updateBat = () => {
+                    const pct = Math.round((bat.level || 0) * 100);
+                    $("portalBatteryVal").textContent = `${pct}%`;
+                    $("portalBatterySub").textContent = bat.charging ? "Charging / AC" : "On Battery";
+                };
+                updateBat();
+                bat.addEventListener("levelchange", updateBat);
+                bat.addEventListener("chargingchange", updateBat);
+            } catch {
+                $("portalBatteryVal").textContent = "Unavailable";
+                $("portalBatterySub").textContent = "Blocked by browser policy";
+            }
+        } else {
+            $("portalBatteryVal").textContent = "Hidden by browser";
+            $("portalBatterySub").textContent = "Battery API not supported here";
+        }
+    }
+
     document.addEventListener("DOMContentLoaded", () => {
         if (isMobileDevice()) {
             activateMobileGate();
+            return;
+        }
+        if (isPortalMode()) {
+            activateCloudPortal();
             return;
         }
         bindEvents();
@@ -53,7 +167,11 @@
         initDashboard();
     });
 
-    window.addEventListener("resize", () => positionTabGlider(true));
+    window.addEventListener("resize", () => {
+        if (!document.body.classList.contains("mobile-blocked") && !document.body.classList.contains("portal-active")) {
+            positionTabGlider(true);
+        }
+    });
 
     document.addEventListener("keydown", (e) => {
         if (e.key === "Escape" && $("modalBackdrop").classList.contains("is-open")) {

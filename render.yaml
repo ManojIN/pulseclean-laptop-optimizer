@@ -7,6 +7,8 @@ services:
     envVars:
       - key: SPRING_PROFILES_ACTIVE
         value: render
+      - key: OPTIMIZER_PORTAL_MODE
+        value: "true"
       - key: OPTIMIZER_AUTH_ENABLED
         value: "false"
       - key: ADMIN_USERNAME

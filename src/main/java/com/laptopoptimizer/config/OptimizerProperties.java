@@ -16,6 +16,7 @@ public class OptimizerProperties {
     private int defaultMinAgeHours = 24;
     private int commandTimeoutSeconds = 10;
     private boolean enableScheduler = true;
+    private boolean portalMode = false;
     private boolean authEnabled = false;
     private String adminUsername = "admin";
     private String adminPassword = "";
@@ -54,6 +55,14 @@ public class OptimizerProperties {
 
     public void setEnableScheduler(boolean enableScheduler) {
         this.enableScheduler = enableScheduler;
+    }
+
+    public boolean isPortalMode() {
+        return portalMode;
+    }
+
+    public void setPortalMode(boolean portalMode) {
+        this.portalMode = portalMode;
     }
 
     public boolean isAuthEnabled() {
