@@ -68,8 +68,19 @@ try {
         "--main-jar", "laptop-optimizer.jar",
         "--dest", $outputDir,
         "--java-options", "-Xmx384m",
+        "--java-options", "-Doptimizer.auto-open-browser=true",
         "--win-console"
     )
+    if ($InstallerType -in @("exe", "msi")) {
+        $jpArgs += @(
+            "--win-dir-chooser",
+            "--win-menu",
+            "--win-menu-group", "PulseClean",
+            "--win-shortcut",
+            "--win-per-user-install",
+            "--win-upgrade-uuid", "7e8e3f4a-5c2b-4d6e-9b1f-2a3c4d5e6f70"
+        )
+    }
     & $jpackage @jpArgs
     if ($LASTEXITCODE -ne 0) {
         throw "jpackage failed with exit code $LASTEXITCODE"

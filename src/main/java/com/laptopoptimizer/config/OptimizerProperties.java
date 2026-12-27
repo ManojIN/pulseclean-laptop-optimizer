@@ -17,6 +17,7 @@ public class OptimizerProperties {
     private int commandTimeoutSeconds = 10;
     private boolean enableScheduler = true;
     private boolean portalMode = false;
+    private boolean autoOpenBrowser = false;
     private boolean authEnabled = false;
     private String adminUsername = "admin";
     private String adminPassword = "";
@@ -63,6 +64,14 @@ public class OptimizerProperties {
 
     public void setPortalMode(boolean portalMode) {
         this.portalMode = portalMode;
+    }
+
+    public boolean isAutoOpenBrowser() {
+        return autoOpenBrowser;
+    }
+
+    public void setAutoOpenBrowser(boolean autoOpenBrowser) {
+        this.autoOpenBrowser = autoOpenBrowser;
     }
 
     public boolean isAuthEnabled() {

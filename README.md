@@ -43,24 +43,27 @@ Supports native OS temp/log/crash/browser-cache paths, Trash opt-in cleanup, bat
 java -jar build\libs\laptop-optimizer-0.0.1-SNAPSHOT.jar
 ```
 
-### Package a Standalone Windows App (No Java Required on Target Laptop)
+### Package a Standalone Windows Installer (`.exe`)
+GitHub Actions ([`.github/workflows/windows-installer.yml`](.github/workflows/windows-installer.yml)) automatically builds `PulseClean-1.0.0.exe` (with bundled Java 17 JRE, Start Menu & Desktop shortcuts, per-user install, and auto-open browser) on `windows-latest` via WiX Toolset + `jpackage` and attaches it to the GitHub Release.
+
+To build locally with WiX Toolset v3 installed:
 ```powershell
-.\scripts\build-windows-app.ps1
+.\scripts\build-windows-app.ps1 -InstallerType exe
 ```
-Creates `build\dist\PulseClean\PulseClean.exe` with a bundled JRE using JDK `jpackage` (pass `-InstallerType exe` or `-InstallerType msi` if WiX Toolset is installed).
+Or omit `-InstallerType` to build an unpackaged app-image under `build\dist\PulseClean\PulseClean.exe`.
 
 Then open `http://127.0.0.1:8090` in your browser.
 
-## Deploying a Public Demo on Render
-> **Note:** On a cloud Linux host, PulseClean monitors and inspects **that container**, not your Windows laptop. Windows-only commands (`ipconfig`, `powercfg`, `Win32_StartupCommand`, Recycle Bin) are skipped automatically.
+## Cloud Download Portal (Render)
+On Render (`SPRING_PROFILES_ACTIVE=render`), `OPTIMIZER_PORTAL_MODE=true` serves a **Download Portal** showing the visitor's **browser-reported device specs** (OS, logical CPU cores, approx. RAM on Chromium, battery, display) alongside download links for `PulseClean-1.0.0.exe` (Windows) and source ZIP (macOS/Linux), instead of showing Render's Linux container stats.
 
 This repository includes [Dockerfile](Dockerfile), [render.yaml](render.yaml), and `application-render.properties`:
 1. On [Render](https://render.com), choose **New → Web Service** (or **New → Blueprint**) and connect `ManojIN/pulseclean-laptop-optimizer`.
 2. Select **Docker** runtime and the **Free** plan, then deploy.
 3. Render provides a public HTTPS link (`https://<service-name>.onrender.com`).
 
-All application endpoints are enabled by default (`/h2-console` is disabled on Render and JVM heap is capped with `-Xmx320m`).
-To protect a public Render URL with login (recommended):
+`/h2-console` is disabled on Render and JVM heap is capped with `-Xmx320m`.
+To protect a public Render URL with login (optional):
 - Set `OPTIMIZER_AUTH_ENABLED=true`
 - Set `ADMIN_USERNAME` (default `admin`)
 - Set a strong `ADMIN_PASSWORD` in Render's Environment Variables

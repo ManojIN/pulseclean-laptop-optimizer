@@ -28,6 +28,6 @@ class PortalModeIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("data-portal-mode=\"true\"")))
                 .andExpect(content().string(containsString("Your Device Snapshot")))
-                .andExpect(content().string(containsString("PulseClean-Windows-x64.zip")));
+                .andExpect(content().string(containsString("PulseClean-1.0.0.exe")));
     }
 }
