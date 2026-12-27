@@ -10,6 +10,7 @@ public record SystemTelemetrySnapshot(
         String osVersion,
         String architecture,
         boolean elevated,
+        boolean demoMode,
         String uptimeFormatted,
         int healthScore,
         String healthStatus,

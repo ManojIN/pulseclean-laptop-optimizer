@@ -1,0 +1,12 @@
+.git
+.gradle
+build
+target
+data
+*.log
+*.mv.db
+*.trace.db
+HELP.md
+run-*.bat
+.idea
+.vscode

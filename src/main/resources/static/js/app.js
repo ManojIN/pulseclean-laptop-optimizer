@@ -248,7 +248,14 @@
             state.elevated = Boolean(t.elevated);
             $("hostPill").textContent = t.hostName || "Localhost";
             const privPill = $("privilegePill");
-            if (state.elevated) {
+            if (t.demoMode) {
+                privPill.textContent = "Demo Mode (Read-Only)";
+                privPill.className = "privilege-pill standard";
+                privPill.title = "Public deployment: scanning and dry-run previews work; destructive system actions are disabled.";
+                const hint = $("dnsElevationHint");
+                hint.textContent = "Read-only public demo mode — DNS flush is disabled on the cloud server.";
+                hint.classList.remove("hidden");
+            } else if (state.elevated) {
                 privPill.textContent = "Administrator";
                 privPill.className = "privilege-pill admin";
                 privPill.title = "Running elevated: direct DNS flush and C:\\Windows\\Temp access enabled.";

@@ -41,6 +41,11 @@ public class CleanupController {
 
     @PostMapping("/execute")
     public CleanupReport execute(@Valid @RequestBody CleanupExecuteRequest request) {
+        if (properties.isDemoMode() && !request.dryRun()) {
+            throw new DemoModeException(
+                    "Public demo mode is read-only — enable Dry-Run Simulation Only or run PulseClean locally on Windows to clean files."
+            );
+        }
         return cleanupService.cleanTargets(request.targetIds(), request.minAgeHours(), request.dryRun());
     }
 }

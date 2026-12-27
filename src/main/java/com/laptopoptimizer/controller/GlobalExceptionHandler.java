@@ -18,6 +18,12 @@ public class GlobalExceptionHandler {
                 .body(new ApiError(Instant.now(), HttpStatus.BAD_REQUEST.value(), "Bad Request", ex.getMessage()));
     }
 
+    @ExceptionHandler(DemoModeException.class)
+    public ResponseEntity<ApiError> handleDemoMode(DemoModeException ex) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(new ApiError(Instant.now(), HttpStatus.FORBIDDEN.value(), "Demo Mode (Read-Only)", ex.getMessage()));
+    }
+
     @ExceptionHandler(IllegalStateException.class)
     public ResponseEntity<ApiError> handleConflict(IllegalStateException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
