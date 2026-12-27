@@ -1,6 +1,5 @@
 package com.laptopoptimizer.service.telemetry;
 
-import com.laptopoptimizer.config.OptimizerProperties;
 import com.laptopoptimizer.dto.DiskDriveInfo;
 import com.laptopoptimizer.dto.SystemTelemetrySnapshot;
 import com.laptopoptimizer.service.system.WindowsCommandExecutor;
@@ -35,15 +34,13 @@ public class SystemTelemetryService {
     private static final Pattern MAC_BOOT_SEC_PATTERN = Pattern.compile("sec\\s*=\\s*(\\d+)");
 
     private final WindowsCommandExecutor commandExecutor;
-    private final OptimizerProperties properties;
     private final AtomicReference<CachedPowerMetadata> powerCache = new AtomicReference<>();
     private volatile double lastValidCpuPercent = 0.0;
     private volatile Instant cachedBootInstant = null;
     private volatile Boolean cachedElevated = null;
 
-    public SystemTelemetryService(WindowsCommandExecutor commandExecutor, OptimizerProperties properties) {
+    public SystemTelemetryService(WindowsCommandExecutor commandExecutor) {
         this.commandExecutor = commandExecutor;
-        this.properties = properties;
         // Prime initial CPU load sample
         try {
             OperatingSystemMXBean osBean = (OperatingSystemMXBean) ManagementFactory.getOperatingSystemMXBean();
@@ -88,7 +85,6 @@ public class SystemTelemetryService {
                 System.getProperty("os.version", ""),
                 System.getProperty("os.arch", ""),
                 isProcessElevated(),
-                properties.isDemoMode(),
                 readUptimeFormatted(),
                 health.score(),
                 health.status(),

@@ -59,8 +59,8 @@ This repository includes [Dockerfile](Dockerfile), [render.yaml](render.yaml), a
 2. Select **Docker** runtime and the **Free** plan, then deploy.
 3. Render provides a public HTTPS link (`https://<service-name>.onrender.com`).
 
-Public deployments run with safe defaults (`OPTIMIZER_DEMO_MODE=true` disables destructive system actions while keeping telemetry, scans, and dry-run previews active; `/h2-console` is disabled; JVM heap is capped with `-Xmx320m`).
-To protect the app with login instead (or in addition):
+All application endpoints are enabled by default (`/h2-console` is disabled on Render and JVM heap is capped with `-Xmx320m`).
+To protect a public Render URL with login (recommended):
 - Set `OPTIMIZER_AUTH_ENABLED=true`
 - Set `ADMIN_USERNAME` (default `admin`)
 - Set a strong `ADMIN_PASSWORD` in Render's Environment Variables

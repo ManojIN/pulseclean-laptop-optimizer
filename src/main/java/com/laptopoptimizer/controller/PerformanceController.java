@@ -1,6 +1,5 @@
 package com.laptopoptimizer.controller;
 
-import com.laptopoptimizer.config.OptimizerProperties;
 import com.laptopoptimizer.dto.PerformanceActionResult;
 import com.laptopoptimizer.dto.PowerPlanDto;
 import com.laptopoptimizer.dto.ProcessInfoDto;
@@ -31,20 +30,17 @@ public class PerformanceController {
     private final ProcessMonitorService processMonitorService;
     private final StartupAnalyzerService startupAnalyzerService;
     private final PowerPlanService powerPlanService;
-    private final OptimizerProperties properties;
 
     public PerformanceController(
             PerformanceBoosterService boosterService,
             ProcessMonitorService processMonitorService,
             StartupAnalyzerService startupAnalyzerService,
-            PowerPlanService powerPlanService,
-            OptimizerProperties properties
+            PowerPlanService powerPlanService
     ) {
         this.boosterService = boosterService;
         this.processMonitorService = processMonitorService;
         this.startupAnalyzerService = startupAnalyzerService;
         this.powerPlanService = powerPlanService;
-        this.properties = properties;
     }
 
     @GetMapping("/processes")
@@ -57,7 +53,6 @@ public class PerformanceController {
 
     @PostMapping("/processes/{pid}/terminate")
     public PerformanceActionResult terminateProcess(@PathVariable long pid) {
-        guardDemoMode("terminating processes");
         return processMonitorService.terminateProcess(pid);
     }
 
@@ -73,34 +68,22 @@ public class PerformanceController {
 
     @PostMapping("/power-plans/activate")
     public PerformanceActionResult activatePowerPlan(@Valid @RequestBody PowerPlanRequest request) {
-        guardDemoMode("switching power plans");
         return powerPlanService.activatePowerPlan(request.guid());
     }
 
     @PostMapping("/flush-dns")
     public PerformanceActionResult flushDns(@RequestParam(defaultValue = "false") boolean elevate) {
-        guardDemoMode("flushing DNS cache");
         return boosterService.flushDns(elevate);
     }
 
     @PostMapping("/trim-memory")
     public PerformanceActionResult trimMemory() {
-        guardDemoMode("trimming process memory");
         return boosterService.trimMemory();
     }
 
     @PostMapping("/boost")
     public TurboBoostReport runTurboBoost(@Valid @RequestBody TurboBoostRequest request) {
-        guardDemoMode("running Turbo Boost");
         return boosterService.runTurboBoost(request);
-    }
-
-    private void guardDemoMode(String action) {
-        if (properties.isDemoMode()) {
-            throw new DemoModeException(
-                    "Public demo mode is read-only — " + action + " is disabled. Run PulseClean locally on Windows for live system actions."
-            );
-        }
     }
 
     public record PowerPlanRequest(@NotBlank(message = "Power plan GUID is required") String guid) {

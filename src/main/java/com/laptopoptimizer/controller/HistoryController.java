@@ -1,6 +1,5 @@
 package com.laptopoptimizer.controller;
 
-import com.laptopoptimizer.config.OptimizerProperties;
 import com.laptopoptimizer.dto.AutomationPolicyDto;
 import com.laptopoptimizer.dto.HistoryOverviewDto;
 import com.laptopoptimizer.service.automation.ScheduledMaintenanceService;
@@ -19,16 +18,13 @@ public class HistoryController {
 
     private final OptimizationHistoryService historyService;
     private final ScheduledMaintenanceService maintenanceService;
-    private final OptimizerProperties properties;
 
     public HistoryController(
             OptimizationHistoryService historyService,
-            ScheduledMaintenanceService maintenanceService,
-            OptimizerProperties properties
+            ScheduledMaintenanceService maintenanceService
     ) {
         this.historyService = historyService;
         this.maintenanceService = maintenanceService;
-        this.properties = properties;
     }
 
     @GetMapping("/api/history")
@@ -38,9 +34,6 @@ public class HistoryController {
 
     @DeleteMapping("/api/history")
     public Map<String, String> clearHistory() {
-        if (properties.isDemoMode()) {
-            throw new DemoModeException("Public demo mode is read-only — clearing audit history is disabled.");
-        }
         historyService.clearAll();
         return Map.of("status", "cleared");
     }
@@ -52,9 +45,6 @@ public class HistoryController {
 
     @PutMapping("/api/automation")
     public AutomationPolicyDto updateAutomationPolicy(@Valid @RequestBody AutomationPolicyDto request) {
-        if (properties.isDemoMode()) {
-            throw new DemoModeException("Public demo mode is read-only — changing scheduled maintenance is disabled.");
-        }
         return maintenanceService.updatePolicy(request);
     }
 }
