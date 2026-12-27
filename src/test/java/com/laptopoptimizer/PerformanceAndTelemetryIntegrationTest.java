@@ -53,7 +53,8 @@ class PerformanceAndTelemetryIntegrationTest {
     void dashboardViewLoadsCleanly() throws Exception {
         mockMvc.perform(get("/"))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("PulseClean")));
+                .andExpect(content().string(containsString("PulseClean")))
+                .andExpect(content().string(containsString("Not Compatible with Mobile Devices")));
     }
 
     @Test

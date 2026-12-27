@@ -4,13 +4,42 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PulseClean — Laptop Temp Cleanup &amp; Performance Suite</title>
-    <link rel="stylesheet" href="/css/app.css?v=5">
+    <link rel="stylesheet" href="/css/app.css?v=6">
 </head>
 <body>
 <div class="ambient-bg" aria-hidden="true">
     <span class="ambient-orb orb-1"></span>
     <span class="ambient-orb orb-2"></span>
 </div>
+
+<!-- Mobile / Tablet Incompatibility Gate -->
+<section class="mobile-gate" id="mobileGate" aria-hidden="true" aria-labelledby="mobileGateTitle">
+    <div class="mobile-gate-card">
+        <div class="mobile-gate-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <rect x="2" y="4" width="14" height="10" rx="2"/>
+                <path d="M1 17h16"/>
+                <rect x="17" y="8" width="5" height="10" rx="1"/>
+                <line x1="16.2" y1="6.5" x2="22.8" y2="19.5" stroke="#f43f5e" stroke-width="2"/>
+            </svg>
+        </div>
+        <span class="mobile-gate-badge">Desktop / Laptop Only</span>
+        <h1 id="mobileGateTitle">Not Compatible with Mobile Devices</h1>
+        <p class="mobile-gate-desc">
+            PulseClean is a local laptop temp-cleanup and performance utility designed for desktop browsers.
+            Mobile phones and tablets cannot access system temp folders, processes, or DNS settings.
+        </p>
+        <div class="mobile-gate-platforms">
+            <span>Windows 10 / 11</span>
+            <span>macOS</span>
+            <span>Linux</span>
+        </div>
+        <a class="btn btn-turbo mobile-gate-link" href="https://github.com/ManojIN/pulseclean-laptop-optimizer" target="_blank" rel="noopener noreferrer">
+            Open Repository for Laptop Setup
+        </a>
+    </div>
+</section>
+
 <div class="app-shell">
     <!-- Top Header / Command Bar -->
     <header class="topbar">
@@ -433,6 +462,6 @@
     </div>
 </div>
 
-<script src="/js/app.js?v=5"></script>
+<script src="/js/app.js?v=6"></script>
 </body>
 </html>

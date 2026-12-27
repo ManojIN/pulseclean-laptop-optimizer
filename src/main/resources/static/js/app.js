@@ -24,7 +24,30 @@
     const $ = (id) => document.getElementById(id);
     const prefersReducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+    function isMobileDevice() {
+        if (navigator.userAgentData && typeof navigator.userAgentData.mobile === "boolean" && navigator.userAgentData.mobile) {
+            return true;
+        }
+        const ua = navigator.userAgent || "";
+        const mobileUa = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(ua);
+        const iPadDesktopUa = navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
+        const smallTouchScreen = window.matchMedia
+            && window.matchMedia("(pointer: coarse)").matches
+            && Math.min(window.screen.width || 9999, window.screen.height || 9999) < 600;
+        return mobileUa || iPadDesktopUa || smallTouchScreen;
+    }
+
+    function activateMobileGate() {
+        document.body.classList.add("mobile-blocked");
+        const gate = $("mobileGate");
+        if (gate) gate.setAttribute("aria-hidden", "false");
+    }
+
     document.addEventListener("DOMContentLoaded", () => {
+        if (isMobileDevice()) {
+            activateMobileGate();
+            return;
+        }
         bindEvents();
         positionTabGlider(true);
         initDashboard();
