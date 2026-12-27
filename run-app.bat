@@ -6,4 +6,4 @@ if not defined JAVA_HOME (
     )
 )
 echo Starting PulseClean Laptop Optimizer on http://127.0.0.1:8090 ...
-call "%~dp0mvnw.cmd" spring-boot:run
+call "%~dp0gradlew.bat" bootRun

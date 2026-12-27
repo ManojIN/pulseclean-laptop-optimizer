@@ -26,9 +26,14 @@ For full Administrator privileges (direct `ipconfig /flushdns` without UAC promp
 ```bat
 run-as-admin.bat
 ```
-Or via Maven Wrapper:
+Or via Gradle Wrapper:
 ```powershell
 $env:JAVA_HOME = "C:\Program Files\Java\jdk-17"
-.\mvnw.cmd spring-boot:run
+.\gradlew.bat bootRun
+```
+Build executable JAR and run tests:
+```powershell
+.\gradlew.bat clean test bootJar
+java -jar build\libs\laptop-optimizer-0.0.1-SNAPSHOT.jar
 ```
 Then open `http://127.0.0.1:8090` in your browser.
