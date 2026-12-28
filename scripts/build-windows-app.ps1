@@ -58,6 +58,7 @@ try {
     New-Item -ItemType Directory -Force -Path $outputDir | Out-Null
 
     Write-Host "Packaging standalone Windows bundle ($InstallerType) with jpackage..."
+    $iconPath = Join-Path $RepoRoot "scripts\pulseclean.ico"
     $jpArgs = @(
         "--type", $InstallerType,
         "--name", "PulseClean",
@@ -68,9 +69,11 @@ try {
         "--main-jar", "laptop-optimizer.jar",
         "--dest", $outputDir,
         "--java-options", "-Xmx384m",
-        "--java-options", "-Doptimizer.auto-open-browser=true",
-        "--win-console"
+        "--java-options", "-Doptimizer.auto-open-browser=true"
     )
+    if (Test-Path $iconPath) {
+        $jpArgs += @("--icon", $iconPath)
+    }
     if ($InstallerType -in @("exe", "msi")) {
         $jpArgs += @(
             "--win-dir-chooser",
