@@ -137,18 +137,18 @@ body {
     border: none;
     background: transparent;
     color: var(--cc-rail-text);
-    padding: 12px 10px;
+    padding: 9px 10px;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 5px;
+    gap: 4px;
     cursor: pointer;
     text-align: center;
     font-family: inherit;
-    font-size: 0.75rem;
+    font-size: 0.73rem;
     font-weight: 500;
-    line-height: 1.2;
+    line-height: 1.18;
     transition: background 0.15s ease, color 0.15s ease;
 }
 

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PulseClean — Laptop Temp Cleanup &amp; Performance Suite</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-    <link rel="stylesheet" href="/css/app.css?v=10">
+    <link rel="stylesheet" href="/css/app.css?v=11">
 </head>
 <body th:attr="data-portal-mode=${portalMode}">
 
@@ -243,6 +243,15 @@
                 </svg>
                 <span class="cc-nav-label">Startup</span>
                 <span class="cc-nav-badge" id="startupCountBadge">0</span>
+            </button>
+
+            <button type="button" class="cc-nav-item" data-tab="uninstall" role="tab" aria-selected="false">
+                <svg class="cc-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                    <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/>
+                    <path d="M9.5 12h5"/>
+                </svg>
+                <span class="cc-nav-label">Uninstall</span>
+                <span class="cc-nav-badge hidden" id="appsCountBadge">0</span>
             </button>
 
             <button type="button" class="cc-nav-item" data-tab="analyzer" role="tab" aria-selected="false">
@@ -713,6 +722,64 @@
                 </div>
             </section>
 
+            <!-- VIEW 4B: UNINSTALL APPS (Classic CCleaner Tools > Uninstall) -->
+            <section class="tab-panel" id="tab-uninstall" role="tabpanel">
+                <div class="lifetime-grid startup-summary-grid">
+                    <article class="cc-panel stat-card">
+                        <span class="card-label">Installed Programs</span>
+                        <span class="stat-big blue-text" id="appsTotalStat">--</span>
+                    </article>
+                    <article class="cc-panel stat-card">
+                        <span class="card-label">Removable Apps</span>
+                        <span class="stat-big green-text" id="appsRemovableStat">--</span>
+                    </article>
+                    <article class="cc-panel stat-card">
+                        <span class="card-label">Total Listed Size</span>
+                        <span class="stat-big amber-text" id="appsTotalSizeStat">--</span>
+                    </article>
+                </div>
+
+                <div class="cc-panel table-card">
+                    <div class="cc-panel-header table-controls-header">
+                        <div>
+                            <h2 class="section-title">Uninstall Programs</h2>
+                            <p class="section-sub">Launch an app's official native uninstaller safely — PulseClean never force-deletes installed program files</p>
+                        </div>
+                        <div class="toolbar-right">
+                            <input type="search" id="appSearchInput" class="text-input" placeholder="Search name or publisher...">
+                            <select id="appScopeFilter" class="select-input">
+                                <option value="ALL" selected>All Scopes</option>
+                                <option value="User">User Apps</option>
+                                <option value="System">System Apps</option>
+                            </select>
+                            <select id="appSortSelect" class="select-input">
+                                <option value="name" selected>Sort by Name (A–Z)</option>
+                                <option value="size">Sort by Size (Largest)</option>
+                            </select>
+                            <button type="button" class="btn btn-cc-outline" id="refreshAppsBtn">Refresh List</button>
+                        </div>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                            <tr>
+                                <th>Program Name</th>
+                                <th>Publisher</th>
+                                <th>Version</th>
+                                <th>Installed</th>
+                                <th class="num">Size</th>
+                                <th>Scope</th>
+                                <th class="num">Action</th>
+                            </tr>
+                            </thead>
+                            <tbody id="appsTableBody">
+                            <tr><td colspan="7" class="empty-cell">Open this view to scan installed programs.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
             <!-- VIEW 5: DISK ANALYZER -->
             <section class="tab-panel" id="tab-analyzer" role="tabpanel">
                 <div class="cc-toolbar-bar">
@@ -966,6 +1033,6 @@
     </div>
 </div>
 
-<script src="/js/app.js?v=10"></script>
+<script src="/js/app.js?v=11"></script>
 </body>
 </html>

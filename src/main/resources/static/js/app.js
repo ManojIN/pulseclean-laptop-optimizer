@@ -4,6 +4,7 @@
         cleanup: "Custom Clean",
         performance: "Performance Optimizer",
         startup: "Startup",
+        uninstall: "Uninstall",
         analyzer: "Disk Analyzer",
         duplicates: "Duplicate Finder",
         history: "Options & History"
@@ -30,6 +31,8 @@
         lastReportFromScan: true,
         processes: [],
         startupApps: [],
+        installedApps: [],
+        appsLoaded: false,
         powerPlans: [],
         lastAnalysis: null,
         lastDupReport: null,
@@ -263,6 +266,7 @@
             loadTelemetry();
             if (state.activeTab === "performance") loadProcesses();
             if (state.activeTab === "startup") loadStartupApps();
+            if (state.activeTab === "uninstall") loadInstalledApps(true);
             if (state.activeTab === "history") {
                 loadHistory();
                 loadAutomationPolicy();
@@ -295,7 +299,117 @@
         $("startupSearchInput").addEventListener("input", renderStartupTable);
         $("refreshStartupBtn").addEventListener("click", loadStartupApps);
 
-        // Disk Analyzer actions
+        // Uninstall actions
+        $("appSearchInput").addEventListener("input", renderInstalledAppsTable);
+        $("appScopeFilter").addEventListener("change", renderInstalledAppsTable);
+        $("appSortSelect").addEventListener("change", renderInstalledAppsTable);
+        $("refreshAppsBtn").addEventListener("click", () => loadInstalledApps(true));
+
+        // Uninstall Apps (CCleaner Tools > Uninstall)
+    async function loadInstalledApps(forceRefresh = false) {
+        const btn = $("refreshAppsBtn");
+        setButtonBusy(btn, true, "Scanning...");
+        if (!state.appsLoaded) {
+            renderSkeletonRows("appsTableBody", 7, 6);
+        }
+        try {
+            const apps = await api(`/api/tools/apps?refresh=${forceRefresh ? "true" : "false"}`);
+            state.installedApps = Array.isArray(apps) ? apps : [];
+            state.appsLoaded = true;
+
+            const removable = state.installedApps.filter((a) => a.uninstallSupported).length;
+            const totalSize = state.installedApps.reduce((sum, a) => sum + Number(a.estimatedSizeBytes || 0), 0);
+
+            $("appsTotalStat").textContent = String(state.installedApps.length);
+            $("appsRemovableStat").textContent = String(removable);
+            $("appsTotalSizeStat").textContent = totalSize > 0 ? formatBytes(totalSize) : "--";
+
+            const badge = $("appsCountBadge");
+            badge.textContent = String(state.installedApps.length);
+            badge.classList.toggle("hidden", state.installedApps.length === 0);
+            pulseBadge(badge);
+
+            renderInstalledAppsTable();
+        } catch (err) {
+            showToast(err.message, "error");
+            $("appsTableBody").innerHTML = `<tr><td colspan="7" class="empty-cell">Could not load installed programs: ${escapeHtml(err.message)}</td></tr>`;
+        } finally {
+            setButtonBusy(btn, false, "", "Refresh List");
+        }
+    }
+
+    function renderInstalledAppsTable() {
+        const tbody = $("appsTableBody");
+        const query = ($("appSearchInput")?.value || "").trim().toLowerCase();
+        const scopeFilter = $("appScopeFilter")?.value || "ALL";
+        const sortBy = $("appSortSelect")?.value || "name";
+
+        let list = state.installedApps.filter((a) => {
+            if (scopeFilter !== "ALL" && (a.scope || "") !== scopeFilter) return false;
+            if (!query) return true;
+            return (a.name || "").toLowerCase().includes(query)
+                || (a.publisher || "").toLowerCase().includes(query);
+        });
+
+        list = list.slice().sort((a, b) => {
+            if (sortBy === "size") {
+                return Number(b.estimatedSizeBytes || 0) - Number(a.estimatedSizeBytes || 0);
+            }
+            return (a.name || "").localeCompare(b.name || "");
+        });
+
+        if (!list.length) {
+            tbody.innerHTML = `<tr><td colspan="7" class="empty-cell">No matching installed programs found.</td></tr>`;
+            return;
+        }
+
+        tbody.innerHTML = list.map((a) => `
+            <tr>
+                <td><strong>${escapeHtml(a.name)}</strong></td>
+                <td>${escapeHtml(a.publisher || "Unknown")}</td>
+                <td class="mono-cell">${escapeHtml(a.version || "--")}</td>
+                <td class="mono-cell">${escapeHtml(a.installDate || "--")}</td>
+                <td class="num">${a.estimatedSizeBytes > 0 ? formatBytes(a.estimatedSizeBytes) : "--"}</td>
+                <td><span class="pill-tag ${a.scope === "User" ? "ready" : "partial"}">${escapeHtml(a.scope || "System")}</span></td>
+                <td class="num">
+                    ${a.uninstallSupported
+                        ? `<button type="button" class="btn btn-cc-danger btn-sm uninstall-app-btn" data-id="${escapeHtml(a.id)}" data-name="${escapeHtml(a.name)}" title="${escapeHtml(a.note || "")}">Uninstall</button>`
+                        : `<span class="pill-tag" title="${escapeHtml(a.note || "")}">Protected / OS</span>`}
+                </td>
+            </tr>
+        `).join("");
+
+        tbody.querySelectorAll(".uninstall-app-btn").forEach((btn) => {
+            btn.addEventListener("click", () => confirmUninstallApp(btn.dataset.id, btn.dataset.name));
+        });
+    }
+
+    function confirmUninstallApp(appId, appName) {
+        openModal(
+            `Uninstall "${appName}"?`,
+            `<p>PulseClean will launch the official native uninstaller for <strong>${escapeHtml(appName)}</strong>.</p>
+             <p>Windows may ask for Administrator approval (UAC) depending on where the program is installed. After the wizard finishes, click <strong>Refresh List</strong>.</p>`,
+            [
+                { label: "Cancel", cls: "btn-cc-outline", onClick: closeModal },
+                {
+                    label: "Launch Uninstaller",
+                    cls: "btn-cc-danger",
+                    onClick: async () => {
+                        closeModal();
+                        try {
+                            const res = await api(`/api/tools/apps/${encodeURIComponent(appId)}/uninstall`, { method: "POST" });
+                            showToast(res.message, res.success ? "success" : "info");
+                            loadHistory();
+                        } catch (err) {
+                            showToast(err.message, "error");
+                        }
+                    }
+                }
+            ]
+        );
+    }
+
+    // Disk Analyzer actions
         $("runAnalyzerBtn").addEventListener("click", runDiskAnalysis);
 
         // Duplicate Finder actions
@@ -362,6 +476,8 @@
             loadPowerPlans();
         } else if (tabName === "startup") {
             loadStartupApps();
+        } else if (tabName === "uninstall") {
+            loadInstalledApps(!state.appsLoaded);
         } else if (tabName === "history") {
             loadHistory();
             loadAutomationPolicy();
@@ -1278,6 +1394,110 @@
                 </tr>
             `;
         }).join("");
+    }
+
+    // Uninstall Apps (CCleaner Tools > Uninstall)
+    async function loadInstalledApps(forceRefresh = false) {
+        const btn = $("refreshAppsBtn");
+        setButtonBusy(btn, true, "Scanning...");
+        if (!state.appsLoaded) {
+            renderSkeletonRows("appsTableBody", 7, 6);
+        }
+        try {
+            const apps = await api(`/api/tools/apps?refresh=${forceRefresh ? "true" : "false"}`);
+            state.installedApps = Array.isArray(apps) ? apps : [];
+            state.appsLoaded = true;
+
+            const removable = state.installedApps.filter((a) => a.uninstallSupported).length;
+            const totalSize = state.installedApps.reduce((sum, a) => sum + Number(a.estimatedSizeBytes || 0), 0);
+
+            $("appsTotalStat").textContent = String(state.installedApps.length);
+            $("appsRemovableStat").textContent = String(removable);
+            $("appsTotalSizeStat").textContent = totalSize > 0 ? formatBytes(totalSize) : "--";
+
+            const badge = $("appsCountBadge");
+            badge.textContent = String(state.installedApps.length);
+            badge.classList.toggle("hidden", state.installedApps.length === 0);
+            pulseBadge(badge);
+
+            renderInstalledAppsTable();
+        } catch (err) {
+            showToast(err.message, "error");
+            $("appsTableBody").innerHTML = `<tr><td colspan="7" class="empty-cell">Could not load installed programs: ${escapeHtml(err.message)}</td></tr>`;
+        } finally {
+            setButtonBusy(btn, false, "", "Refresh List");
+        }
+    }
+
+    function renderInstalledAppsTable() {
+        const tbody = $("appsTableBody");
+        const query = ($("appSearchInput")?.value || "").trim().toLowerCase();
+        const scopeFilter = $("appScopeFilter")?.value || "ALL";
+        const sortBy = $("appSortSelect")?.value || "name";
+
+        let list = state.installedApps.filter((a) => {
+            if (scopeFilter !== "ALL" && (a.scope || "") !== scopeFilter) return false;
+            if (!query) return true;
+            return (a.name || "").toLowerCase().includes(query)
+                || (a.publisher || "").toLowerCase().includes(query);
+        });
+
+        list = list.slice().sort((a, b) => {
+            if (sortBy === "size") {
+                return Number(b.estimatedSizeBytes || 0) - Number(a.estimatedSizeBytes || 0);
+            }
+            return (a.name || "").localeCompare(b.name || "");
+        });
+
+        if (!list.length) {
+            tbody.innerHTML = `<tr><td colspan="7" class="empty-cell">No matching installed programs found.</td></tr>`;
+            return;
+        }
+
+        tbody.innerHTML = list.map((a) => `
+            <tr>
+                <td><strong>${escapeHtml(a.name)}</strong></td>
+                <td>${escapeHtml(a.publisher || "Unknown")}</td>
+                <td class="mono-cell">${escapeHtml(a.version || "--")}</td>
+                <td class="mono-cell">${escapeHtml(a.installDate || "--")}</td>
+                <td class="num">${a.estimatedSizeBytes > 0 ? formatBytes(a.estimatedSizeBytes) : "--"}</td>
+                <td><span class="pill-tag ${a.scope === "User" ? "ready" : "partial"}">${escapeHtml(a.scope || "System")}</span></td>
+                <td class="num">
+                    ${a.uninstallSupported
+                        ? `<button type="button" class="btn btn-cc-danger btn-sm uninstall-app-btn" data-id="${escapeHtml(a.id)}" data-name="${escapeHtml(a.name)}" title="${escapeHtml(a.note || "")}">Uninstall</button>`
+                        : `<span class="pill-tag" title="${escapeHtml(a.note || "")}">Protected / OS</span>`}
+                </td>
+            </tr>
+        `).join("");
+
+        tbody.querySelectorAll(".uninstall-app-btn").forEach((btn) => {
+            btn.addEventListener("click", () => confirmUninstallApp(btn.dataset.id, btn.dataset.name));
+        });
+    }
+
+    function confirmUninstallApp(appId, appName) {
+        openModal(
+            `Uninstall "${appName}"?`,
+            `<p>PulseClean will launch the official native uninstaller for <strong>${escapeHtml(appName)}</strong>.</p>
+             <p>Windows may ask for Administrator approval (UAC) depending on where the program is installed. After the wizard finishes, click <strong>Refresh List</strong>.</p>`,
+            [
+                { label: "Cancel", cls: "btn-cc-outline", onClick: closeModal },
+                {
+                    label: "Launch Uninstaller",
+                    cls: "btn-cc-danger",
+                    onClick: async () => {
+                        closeModal();
+                        try {
+                            const res = await api(`/api/tools/apps/${encodeURIComponent(appId)}/uninstall`, { method: "POST" });
+                            showToast(res.message, res.success ? "success" : "info");
+                            loadHistory();
+                        } catch (err) {
+                            showToast(err.message, "error");
+                        }
+                    }
+                }
+            ]
+        );
     }
 
     // Disk Analyzer

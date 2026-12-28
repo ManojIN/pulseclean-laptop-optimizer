@@ -8,5 +8,6 @@ public enum OperationType {
     MEMORY_TRIM,
     POWER_PLAN,
     PROCESS_STOP,
+    UNINSTALL,
     SCHEDULED_CLEANUP
 }

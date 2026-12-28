@@ -47,10 +47,17 @@ class ToolsControllerIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Health Check")))
                 .andExpect(content().string(containsString("Custom Clean")))
+                .andExpect(content().string(containsString("Uninstall")))
                 .andExpect(content().string(containsString("Disk Analyzer")))
                 .andExpect(content().string(containsString("Duplicate Finder")))
                 .andExpect(content().string(containsString("Options &amp; History")))
                 .andExpect(content().string(containsString("Not Compatible with Mobile Devices")));
+    }
+
+    @Test
+    void uninstallRejectsUnknownAppIdSafely() throws Exception {
+        mockMvc.perform(post("/api/tools/apps/does-not-exist/uninstall"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
