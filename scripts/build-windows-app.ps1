@@ -9,7 +9,7 @@
 param(
     [ValidateSet("app-image", "exe", "msi")]
     [string]$InstallerType = "app-image",
-    [string]$AppVersion = "1.0.0"
+    [string]$AppVersion = "1.1.0"
 )
 
 $ErrorActionPreference = "Stop"

@@ -1523,6 +1523,7 @@ body {
 
 .data-table th.num, .data-table td.num {
     text-align: right;
+    white-space: nowrap;
 }
 
 .mono-cell {
