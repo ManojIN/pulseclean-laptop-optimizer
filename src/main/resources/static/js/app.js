@@ -1,36 +1,16 @@
 (() => {
-    const VIEW_META = {
-        health: {
-            title: "Health Check",
-            subtitle: "Quickly scan junk files, memory pressure, browser caches, and startup impact"
-        },
-        cleanup: {
-            title: "Custom Clean",
-            subtitle: "Fine-grained category tree for safe temp, cache, diagnostics, and Recycle Bin cleanup"
-        },
-        performance: {
-            title: "Performance Optimizer",
-            subtitle: "Flush DNS cache, trim idle RAM working sets, switch power plans, and manage processes"
-        },
-        startup: {
-            title: "Startup",
-            subtitle: "Inspect auto-start applications affecting login speed and background memory"
-        },
-        analyzer: {
-            title: "Disk Analyzer",
-            subtitle: "Read-only storage breakdown by file type with top 25 largest files"
-        },
-        duplicates: {
-            title: "Duplicate Finder",
-            subtitle: "Two-phase size + SHA-256 duplicate scanner that always keeps one safe copy"
-        },
-        history: {
-            title: "Options & History",
-            subtitle: "Lifetime cleanup savings, scheduled maintenance policy, and persisted audit log"
-        }
+    const VIEW_TITLES = {
+        health: "Health Check",
+        cleanup: "Custom Clean",
+        performance: "Performance Optimizer",
+        startup: "Startup",
+        analyzer: "Disk Analyzer",
+        duplicates: "Duplicate Finder",
+        history: "Options & History"
     };
 
-    const CATEGORY_ORDER = ["SYSTEM_TEMP", "BROWSER_CACHE", "DIAGNOSTICS", "DEV_CACHE", "RECYCLE_BIN"];
+    const SYSTEM_CATEGORIES = ["SYSTEM_TEMP", "DIAGNOSTICS", "RECYCLE_BIN"];
+    const APP_CATEGORIES = ["BROWSER_CACHE", "DEV_CACHE"];
     const CATEGORY_LABELS = {
         SYSTEM_TEMP: "System Temp",
         BROWSER_CACHE: "Browser Caches",
@@ -41,10 +21,13 @@
 
     const state = {
         activeTab: "health",
+        cleanSubTab: "system",
+        cleanPaneView: "summary",
         targets: [],
         selectedTargetIds: new Set(),
         collapsedCategories: new Set(),
         lastReport: null,
+        lastReportFromScan: true,
         processes: [],
         startupApps: [],
         powerPlans: [],
@@ -55,7 +38,6 @@
         ramHistory: [],
         telemetryTimer: null,
         elevated: false,
-        lastTelemetry: null,
         displayed: {
             health: 0,
             cpu: 0,
@@ -234,6 +216,32 @@
             el.addEventListener("click", () => switchTab(el.dataset.gotoTab));
         });
 
+        // Custom Clean System / Applications sub-tabs
+        document.querySelectorAll("[data-clean-tab]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                state.cleanSubTab = btn.dataset.cleanTab;
+                document.querySelectorAll("[data-clean-tab]").forEach((b) => {
+                    const active = b.dataset.cleanTab === state.cleanSubTab;
+                    b.classList.toggle("active", active);
+                    b.setAttribute("aria-selected", String(active));
+                });
+                renderCleanupTree(state.lastReport);
+            });
+        });
+
+        // Custom Clean Summary / Largest Files / Target Details tabs
+        document.querySelectorAll("[data-clean-view]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                state.cleanPaneView = btn.dataset.cleanView;
+                document.querySelectorAll("[data-clean-view]").forEach((b) => {
+                    b.classList.toggle("active", b.dataset.cleanView === state.cleanPaneView);
+                });
+                $("cleanViewSummary").classList.toggle("hidden", state.cleanPaneView !== "summary");
+                $("cleanViewFiles").classList.toggle("hidden", state.cleanPaneView !== "files");
+                $("cleanViewDetails").classList.toggle("hidden", state.cleanPaneView !== "details");
+            });
+        });
+
         $("autoRefreshToggle").addEventListener("change", (e) => {
             const dot = $("liveStatusDot");
             if (e.target.checked) {
@@ -335,9 +343,7 @@
 
     function switchTab(tabName) {
         state.activeTab = tabName;
-        const meta = VIEW_META[tabName] || VIEW_META.health;
-        $("viewTitle").textContent = meta.title;
-        $("viewSubtitle").textContent = meta.subtitle;
+        $("viewTitle").textContent = VIEW_TITLES[tabName] || "PulseClean";
 
         document.querySelectorAll(".cc-nav-item").forEach((b) => {
             const active = b.dataset.tab === tabName;
@@ -348,13 +354,7 @@
 
         document.querySelectorAll(".tab-panel").forEach((panel) => {
             const isTarget = panel.id === `tab-${tabName}`;
-            if (isTarget) {
-                panel.classList.remove("active");
-                void panel.offsetWidth;
-                panel.classList.add("active");
-            } else {
-                panel.classList.remove("active");
-            }
+            panel.classList.toggle("active", isTarget);
         });
 
         if (tabName === "performance") {
@@ -434,7 +434,7 @@
     }
 
     function triggerHealthFlash() {
-        const wrap = $("healthRingCircle")?.closest(".ring-wrap");
+        const wrap = $("hcShieldWrap");
         if (!wrap || prefersReducedMotion) return;
         wrap.classList.remove("boost-flash");
         void wrap.offsetWidth;
@@ -456,105 +456,98 @@
     async function loadTelemetry() {
         try {
             const t = await api("/api/telemetry");
-            state.lastTelemetry = t;
             state.elevated = Boolean(t.elevated);
             $("hostPill").textContent = t.hostName || "Localhost";
             const privPill = $("privilegePill");
             if (state.elevated) {
                 privPill.textContent = "Admin";
-                privPill.className = "privilege-pill admin";
+                privPill.className = "cc-priv-badge admin";
                 privPill.title = "Running elevated: direct DNS flush and system temp access enabled.";
                 $("dnsElevationHint").classList.add("hidden");
             } else {
                 privPill.textContent = "Standard";
-                privPill.className = "privilege-pill standard";
+                privPill.className = "cc-priv-badge standard";
                 privPill.title = "DNS flush prompts Windows UAC; launch via run-as-admin.bat for full system access.";
                 const hint = $("dnsElevationHint");
                 hint.textContent = "Windows 11 requires Administrator UAC approval to flush the DNS cache.";
                 hint.classList.remove("hidden");
             }
 
-            $("sidebarOsTag").textContent = t.osName || "PC Optimizer";
+            $("sidebarOsTag").textContent = t.osName || "PC Utility";
             $("osSubtitle").textContent = `${t.osName} (${t.architecture})`;
             $("uptimeValue").textContent = t.uptimeFormatted || "--";
             $("powerPlanBadge").textContent = t.activePowerPlan || "--";
             $("batteryValue").textContent = t.batteryPercent != null
-                ? `${t.batteryPercent}% • ${t.batteryStatus}`
+                ? `${t.batteryPercent}% (${t.batteryStatus})`
                 : (t.batteryStatus || "AC Power");
 
             const score = Math.max(0, Math.min(100, t.healthScore || 0));
-            animateNumber("health", score, 650, (v) => {
+            animateNumber("health", score, 500, (v) => {
                 $("healthScoreValue").textContent = String(Math.round(v));
             });
             $("healthAdvice").textContent = t.healthAdvice || "";
             if (!state.lastReport) {
                 $("hcHeadline").textContent = score >= 85
-                    ? "Your PC feels healthy"
-                    : (score >= 65 ? "Your PC could use a quick tune-up" : "Your PC needs attention");
+                    ? "Your PC feels like a superstar!"
+                    : (score >= 65 ? "Your PC could use a quick tune-up" : "Your PC feels under the weather");
             }
 
             const badge = $("healthStatusBadge");
-            badge.textContent = t.healthStatus || "--";
-            badge.className = "status-badge" + (score < 65 ? " crit" : (score < 85 ? " warn" : ""));
+            badge.textContent = t.healthStatus || "Score";
+            badge.className = "ring-unit" + (score < 65 ? " crit" : (score < 85 ? " warn" : ""));
 
-            const circumference = 314.16;
+            const circumference = 326.73;
             const ring = $("healthRingCircle");
             ring.style.strokeDashoffset = String(circumference * (1 - score / 100));
-            const color = score >= 85 ? "var(--emerald)" : (score >= 65 ? "var(--amber)" : "var(--rose)");
-            const glow = score >= 85
-                ? "drop-shadow(0 0 7px rgba(16, 185, 129, 0.4))"
-                : (score >= 65 ? "drop-shadow(0 0 7px rgba(245, 158, 11, 0.4))" : "drop-shadow(0 0 7px rgba(244, 63, 94, 0.45))");
-            ring.style.stroke = color;
-            ring.style.filter = glow;
+            ring.style.stroke = score >= 85 ? "var(--cc-green)" : (score >= 65 ? "var(--cc-amber)" : "var(--cc-red)");
 
             // CPU
             const cpu = Number(t.cpuLoadPercent || 0);
-            animateNumber("cpu", cpu, 500, (v) => {
+            animateNumber("cpu", cpu, 450, (v) => {
                 $("cpuPercentValue").textContent = `${v.toFixed(1)}%`;
                 $("sidebarCpuVal").textContent = `${v.toFixed(0)}%`;
             });
-            $("cpuCoresLabel").textContent = `${t.logicalCores} logical cores`;
+            $("cpuCoresLabel").textContent = `${t.logicalCores} cores`;
             $("cpuArchLabel").textContent = t.architecture || "x64";
-            setProgress("cpuProgressBar", cpu, "fill-cyan");
-            setProgress("sidebarCpuBar", cpu, "fill-cyan");
+            setProgress("cpuProgressBar", cpu, "cc-progress-fill", "fill-blue");
+            setProgress("sidebarCpuBar", cpu, "cc-rail-bar-fill", "fill-blue");
             pushSample(state.cpuHistory, cpu);
-            renderSparkline("cpuSparkline", state.cpuHistory, "#06b6d4", "cpuGrad");
+            renderSparkline("cpuSparkline", state.cpuHistory, "#1d70d8", "cpuGrad");
 
             // RAM
             const ram = Number(t.ramUsagePercent || 0);
-            animateNumber("ram", ram, 500, (v) => {
+            animateNumber("ram", ram, 450, (v) => {
                 $("ramPercentValue").textContent = `${v.toFixed(1)}%`;
                 $("sidebarRamVal").textContent = `${v.toFixed(0)}%`;
             });
-            $("ramDetailLabel").textContent = `${formatBytes(t.usedRamBytes)} / ${formatBytes(t.totalRamBytes)} used`;
-            setProgress("ramProgressBar", ram, "fill-emerald");
-            setProgress("sidebarRamBar", ram, "fill-emerald");
+            $("ramDetailLabel").textContent = `${formatBytes(t.usedRamBytes)} / ${formatBytes(t.totalRamBytes)}`;
+            setProgress("ramProgressBar", ram, "cc-progress-fill", "fill-green");
+            setProgress("sidebarRamBar", ram, "cc-rail-bar-fill", "fill-green");
             pushSample(state.ramHistory, ram);
-            renderSparkline("ramSparkline", state.ramHistory, "#10b981", "ramGrad");
+            renderSparkline("ramSparkline", state.ramHistory, "#1f9d55", "ramGrad");
 
-            // Health Check RAM pillar
-            $("pillarRamValue").textContent = `${ram.toFixed(1)}% RAM used`;
+            $("pillarRamValue").textContent = `${ram.toFixed(0)}% RAM used`;
             const ramBadge = $("pillarRamStatus");
-            ramBadge.textContent = ram >= 85 ? "High" : (ram >= 70 ? "Warm" : "Good");
-            ramBadge.className = "pill-tag " + (ram >= 85 ? "warn" : (ram >= 70 ? "partial" : "ready"));
+            ramBadge.textContent = ram >= 85 ? "High" : (ram >= 72 ? "Moderate" : "Good");
+            ramBadge.className = "pill-tag " + (ram >= 85 ? "warn" : (ram >= 72 ? "partial" : "ready"));
 
-            // Swap & Disks
+            // Disks
             const swapUsed = Math.max(0, (t.totalSwapBytes || 0) - (t.freeSwapBytes || 0));
-            $("swapSummaryLabel").textContent = `Pagefile: ${formatBytes(swapUsed)} / ${formatBytes(t.totalSwapBytes || 0)}`;
+            $("swapSummaryLabel").textContent = `Swap: ${formatBytes(swapUsed)} / ${formatBytes(t.totalSwapBytes || 0)}`;
             renderDisks(t.disks || []);
         } catch (err) {
             console.error("Telemetry error:", err);
         }
     }
 
-    function setProgress(id, pct, baseClass) {
+    function setProgress(id, pct, baseCls, toneCls) {
         const el = $(id);
         if (!el) return;
         el.style.width = `${Math.max(0, Math.min(100, pct))}%`;
-        let tone = baseClass;
+        let tone = toneCls;
         if (pct >= 88) tone = "fill-rose";
-        else if (pct >= 72) tone = "fill-amber";
-        el.className = `progress-fill ${tone}`;
+        else if (pct >= 74) tone = "fill-amber";
+        el.className = `${baseCls} ${tone}`;
     }
 
     function pushSample(arr, val) {
@@ -565,11 +558,11 @@
     function renderSparkline(svgId, values, color, gradId) {
         const svg = $(svgId);
         if (!svg || values.length === 0) return;
-        const w = 240, h = 48;
+        const w = 240, h = 38;
         const step = values.length > 1 ? w / (values.length - 1) : w;
         const coords = values.map((v, i) => ({
             x: i * step,
-            y: h - 5 - (Math.max(0, Math.min(100, v)) / 100) * (h - 10)
+            y: h - 4 - (Math.max(0, Math.min(100, v)) / 100) * (h - 8)
         }));
 
         let lineD = `M ${coords[0].x.toFixed(1)},${coords[0].y.toFixed(1)}`;
@@ -585,14 +578,13 @@
         svg.innerHTML = `
             <defs>
                 <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="${color}" stop-opacity="0.32"/>
-                    <stop offset="100%" stop-color="${color}" stop-opacity="0.01"/>
+                    <stop offset="0%" stop-color="${color}" stop-opacity="0.22"/>
+                    <stop offset="100%" stop-color="${color}" stop-opacity="0.02"/>
                 </linearGradient>
             </defs>
             <path d="${areaD}" fill="url(#${gradId})"></path>
-            <path d="${lineD}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
-            <circle class="spark-dot-halo" cx="${last.x.toFixed(1)}" cy="${last.y.toFixed(1)}" r="5" fill="${color}" fill-opacity="0.28"></circle>
-            <circle cx="${last.x.toFixed(1)}" cy="${last.y.toFixed(1)}" r="2.6" fill="${color}"></circle>
+            <path d="${lineD}" fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round"></path>
+            <circle cx="${last.x.toFixed(1)}" cy="${last.y.toFixed(1)}" r="2.4" fill="${color}"></circle>
         `;
     }
 
@@ -603,15 +595,15 @@
             return;
         }
         container.innerHTML = disks.map((d) => {
-            const tone = d.usagePercent >= 88 ? "fill-rose" : (d.usagePercent >= 75 ? "fill-amber" : "fill-cyan");
+            const tone = d.usagePercent >= 88 ? "fill-rose" : (d.usagePercent >= 75 ? "fill-amber" : "fill-blue");
             return `
                 <div>
                     <div class="disk-item-top">
                         <strong>${escapeHtml(d.mount)} ${d.label ? `(${escapeHtml(d.label)})` : ""}</strong>
                         <span>${formatBytes(d.freeBytes)} free / ${formatBytes(d.totalBytes)}</span>
                     </div>
-                    <div class="progress-track">
-                        <div class="progress-fill ${tone}" style="width:${d.usagePercent}%"></div>
+                    <div class="cc-progress-track">
+                        <div class="cc-progress-fill ${tone}" style="width:${d.usagePercent}%"></div>
                     </div>
                 </div>
             `;
@@ -622,9 +614,9 @@
     async function runHealthCheckScan() {
         const btn = $("hcScanBtn");
         const hero = $("hcHeroCard");
-        setButtonBusy(btn, true, "Scanning PC...");
+        setButtonBusy(btn, true, "Scanning...");
         hero.classList.add("is-scanning");
-        $("hcHeadline").textContent = "Checking your laptop's health...";
+        $("hcHeadline").textContent = "Checking your PC's health...";
         try {
             const minAgeHours = Number($("minAgeSelect").value || 24);
             const [report] = await Promise.all([
@@ -638,27 +630,26 @@
             applyCleanupReport(report, true);
             const totalJunk = Number(report.totalReclaimableBytes || 0);
             $("hcHeadline").textContent = totalJunk > 0
-                ? `${formatBytes(totalJunk)} of junk & cache ready to clean`
-                : "Your PC looks spotless!";
-            showToast(`Health Check complete: ${formatBytes(totalJunk)} reclaimable across ${report.totalEligibleFiles} files.`, "info");
+                ? `${formatBytes(totalJunk)} of junk & cache found`
+                : "Your PC looks clean and healthy!";
+            showToast(`Health Check complete: ${formatBytes(totalJunk)} reclaimable across ${report.totalEligibleFiles} ${plural(report.totalEligibleFiles, "file")}.`, "info");
             loadHistory();
         } catch (err) {
             showToast(err.message, "error");
         } finally {
             hero.classList.remove("is-scanning");
-            setButtonBusy(btn, false, "", `<svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><span>Scan Health</span>`);
+            setButtonBusy(btn, false, "", `<svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><span>Scan PC</span>`);
         }
     }
 
     async function runMakeItBetter() {
-        const targetIds = Array.from(state.selectedTargetIds);
-        if (!targetIds.length) {
+        if (state.selectedTargetIds.size === 0) {
             selectDefaultTargets();
         }
         const safeIds = Array.from(state.selectedTargetIds);
         const btn = $("hcFixBtn");
         const hero = $("hcHeroCard");
-        setButtonBusy(btn, true, "Making It Better...");
+        setButtonBusy(btn, true, "Fixing...");
         hero.classList.add("is-scanning");
         try {
             const payload = {
@@ -678,8 +669,8 @@
             const freedBytes = Number(report.diskReclaimedBytes || 0);
             const deletedFiles = Number(report.filesDeleted || 0);
             $("hcHeadline").textContent = freedBytes > 0
-                ? `Cleaned ${formatBytes(freedBytes)} — your PC feels healthier!`
-                : "Your PC feels healthier!";
+                ? `Cleaned ${formatBytes(freedBytes)} — your PC feels like a superstar!`
+                : "Your PC feels like a superstar!";
             $("pillarJunkValue").textContent = deletedFiles > 0 ? `${formatBytes(freedBytes)} freed` : "Clean";
             $("pillarJunkStatus").textContent = "Optimized";
             $("pillarJunkStatus").className = "pill-tag ready";
@@ -693,7 +684,7 @@
             showToast(err.message, "error");
         } finally {
             hero.classList.remove("is-scanning");
-            setButtonBusy(btn, false, "", `<span class="pulse-dot"></span><span>Make It Better</span>`);
+            setButtonBusy(btn, false, "", `<span>Make it better</span>`);
         }
     }
 
@@ -717,19 +708,19 @@
         });
 
         $("pillarJunkValue").textContent = fromScan
-            ? `${formatBytes(junkBytes)} (${junkFiles} files)`
+            ? `${formatBytes(junkBytes)} (${junkFiles} ${plural(junkFiles, "file")})`
             : `${formatBytes(junkBytes)} freed`;
         $("pillarJunkStatus").textContent = fromScan ? (junkFiles > 0 ? "Needs clean" : "Clean") : "Cleaned";
         $("pillarJunkStatus").className = "pill-tag " + (fromScan && junkFiles > 0 ? "partial" : "ready");
 
         $("pillarBrowserValue").textContent = fromScan
-            ? `${formatBytes(browserBytes)} (${browserFiles} files)`
+            ? `${formatBytes(browserBytes)} (${browserFiles} ${plural(browserFiles, "file")})`
             : `${formatBytes(browserBytes)} freed`;
         $("pillarBrowserStatus").textContent = fromScan ? (browserFiles > 0 ? "Needs clean" : "Clean") : "Cleaned";
         $("pillarBrowserStatus").className = "pill-tag " + (fromScan && browserFiles > 0 ? "partial" : "ready");
     }
 
-    // Custom Clean Category Tree & Target Cards
+    // Custom Clean Category Tree & Summary Table
     async function loadCleanupTargets() {
         try {
             state.targets = await api("/api/cleanup/targets");
@@ -738,7 +729,7 @@
                     if (t.selectedByDefault) state.selectedTargetIds.add(t.id);
                 });
             }
-            renderCleanupTargets(state.lastReport);
+            renderCleanupTargets(state.lastReport, state.lastReportFromScan);
         } catch (err) {
             showToast(err.message, "error");
         }
@@ -749,34 +740,36 @@
         state.targets.forEach((t) => {
             if (t.selectedByDefault) state.selectedTargetIds.add(t.id);
         });
-        renderCleanupTargets(state.lastReport);
+        renderCleanupTargets(state.lastReport, state.lastReportFromScan);
         showToast("Selected recommended safe temp and browser cache targets.", "info");
     }
 
     function selectAllTargets() {
         state.targets.forEach((t) => state.selectedTargetIds.add(t.id));
-        renderCleanupTargets(state.lastReport);
+        renderCleanupTargets(state.lastReport, state.lastReportFromScan);
     }
 
     function clearAllTargets() {
         state.selectedTargetIds.clear();
-        renderCleanupTargets(state.lastReport);
+        renderCleanupTargets(state.lastReport, state.lastReportFromScan);
     }
 
     function renderCleanupTree(report) {
         const container = $("cleanupCategoryTree");
         if (!container) return;
 
+        const visibleCats = state.cleanSubTab === "applications" ? APP_CATEGORIES : SYSTEM_CATEGORIES;
         const resultMap = new Map();
         if (report && report.targets) {
             report.targets.forEach((r) => resultMap.set(r.targetId, r));
         }
 
         const groups = new Map();
-        CATEGORY_ORDER.forEach((cat) => groups.set(cat, []));
+        visibleCats.forEach((cat) => groups.set(cat, []));
         state.targets.forEach((t) => {
-            if (!groups.has(t.category)) groups.set(t.category, []);
-            groups.get(t.category).push(t);
+            if (groups.has(t.category)) {
+                groups.get(t.category).push(t);
+            }
         });
 
         let html = "";
@@ -801,7 +794,7 @@
                     <div class="tree-items">
                         ${items.map((t) => {
                             const res = resultMap.get(t.id);
-                            const sizeText = res ? formatBytes(report && !report.dryRun && res.reclaimedBytes > 0 ? res.reclaimedBytes : res.reclaimableBytes) : "--";
+                            const sizeText = res ? formatBytes(report && !report.dryRun && res.reclaimedBytes > 0 ? res.reclaimedBytes : res.reclaimableBytes) : "";
                             return `
                                 <label class="tree-item" title="${escapeHtml(t.description)}">
                                     <span class="tree-item-left">
@@ -817,9 +810,8 @@
             `;
         });
 
-        container.innerHTML = html;
+        container.innerHTML = html || `<div class="empty-muted">No items in this category.</div>`;
 
-        // Set indeterminate tri-state checkboxes on parent categories
         container.querySelectorAll(".tree-cat-cb").forEach((cb) => {
             const cat = cb.dataset.cat;
             const items = groups.get(cat) || [];
@@ -831,7 +823,7 @@
                     if (cb.checked) state.selectedTargetIds.add(i.id);
                     else state.selectedTargetIds.delete(i.id);
                 });
-                renderCleanupTargets(state.lastReport);
+                renderCleanupTargets(state.lastReport, state.lastReportFromScan);
             });
         });
 
@@ -839,7 +831,7 @@
             cb.addEventListener("change", () => {
                 if (cb.checked) state.selectedTargetIds.add(cb.value);
                 else state.selectedTargetIds.delete(cb.value);
-                renderCleanupTargets(state.lastReport);
+                renderCleanupTargets(state.lastReport, state.lastReportFromScan);
             });
         });
 
@@ -854,32 +846,74 @@
         });
     }
 
-    function renderCleanupTargets(report) {
+    function renderCleanupSummaryTable(report, fromScan) {
+        const tbody = $("cleanupSummaryBody");
+        if (!tbody) return;
+        const resultMap = new Map();
+        if (report && report.targets) {
+            report.targets.forEach((r) => resultMap.set(r.targetId, r));
+        }
+
+        const rows = state.targets.map((t) => {
+            const res = resultMap.get(t.id);
+            const selected = state.selectedTargetIds.has(t.id);
+            if (!res) {
+                return `
+                    <tr>
+                        <td><strong>${escapeHtml(t.name)}</strong></td>
+                        <td>${escapeHtml(CATEGORY_LABELS[t.category] || t.category)}</td>
+                        <td><span class="pill-tag">${selected ? "Selected" : "Unchecked"}</span></td>
+                        <td class="num">--</td>
+                        <td class="num">--</td>
+                    </tr>
+                `;
+            }
+            const pillCls = res.status === "READY" || res.status === "EMPTY"
+                ? "ready"
+                : (res.status === "PARTIAL_ACCESS" || res.status === "SPECIAL_SHELL" ? "partial" : "warn");
+            const filesVal = fromScan || report.dryRun ? res.eligibleFiles : res.deletedFiles;
+            const bytesVal = fromScan || report.dryRun ? res.reclaimableBytes : res.reclaimedBytes;
+            return `
+                <tr>
+                    <td><strong>${escapeHtml(t.name)}</strong></td>
+                    <td>${escapeHtml(CATEGORY_LABELS[t.category] || t.category)}</td>
+                    <td><span class="pill-tag ${pillCls}">${escapeHtml(res.status.replace("_", " "))}</span></td>
+                    <td class="num">${filesVal}</td>
+                    <td class="num"><strong>${formatBytes(bytesVal)}</strong></td>
+                </tr>
+            `;
+        }).join("");
+
+        tbody.innerHTML = rows || `<tr><td colspan="5" class="empty-cell">No cleanup targets available.</td></tr>`;
+    }
+
+    function renderCleanupTargets(report, fromScan = true) {
         renderCleanupTree(report);
+        renderCleanupSummaryTable(report, fromScan);
+
         const grid = $("cleanupTargetsGrid");
         const resultMap = new Map();
         if (report && report.targets) {
             report.targets.forEach((r) => resultMap.set(r.targetId, r));
         }
 
-        grid.innerHTML = state.targets.map((t, idx) => {
+        grid.innerHTML = state.targets.map((t) => {
             const res = resultMap.get(t.id);
             const checked = state.selectedTargetIds.has(t.id);
             const pathLabel = (t.resolvedPaths && t.resolvedPaths.length) ? t.resolvedPaths.join(" | ") : "";
             let statusBadge = `<span class="pill-tag">Not scanned</span>`;
-            let sizeInfo = t.requiresConfirmation ? "Requires explicit opt-in" : "Ready to analyze";
+            let sizeInfo = t.requiresConfirmation ? "Requires opt-in" : "Ready";
 
             if (res) {
                 const pillCls = res.status === "READY" || res.status === "EMPTY"
                     ? "ready"
                     : (res.status === "PARTIAL_ACCESS" || res.status === "SPECIAL_SHELL" ? "partial" : "warn");
                 statusBadge = `<span class="pill-tag ${pillCls}">${escapeHtml(res.status.replace("_", " "))}</span>`;
-                sizeInfo = `${formatBytes(res.reclaimableBytes)} (${res.eligibleFiles} files)`;
+                sizeInfo = `${formatBytes(res.reclaimableBytes)} (${res.eligibleFiles} ${plural(res.eligibleFiles, "file")})`;
             }
 
-            const delay = Math.min(idx * 36, 260);
             return `
-                <article class="target-card ${checked ? "selected" : ""}" style="animation-delay:${delay}ms">
+                <article class="target-card ${checked ? "selected" : ""}">
                     <div class="target-top">
                         <label class="target-check-label">
                             <input type="checkbox" class="cleanup-target-cb" value="${escapeHtml(t.id)}" ${checked ? "checked" : ""}>
@@ -904,7 +938,7 @@
             cb.addEventListener("change", (e) => {
                 if (e.target.checked) state.selectedTargetIds.add(e.target.value);
                 else state.selectedTargetIds.delete(e.target.value);
-                renderCleanupTargets(state.lastReport);
+                renderCleanupTargets(state.lastReport, state.lastReportFromScan);
             });
         });
     }
@@ -922,8 +956,9 @@
         const banner = $("cleanupSummaryBanner");
         setButtonBusy(btn, true, "Analyzing...");
         banner.classList.add("is-scanning");
-        $("cleanupSummaryTitle").textContent = "Analyzing temporary files and browser caches...";
-        renderSkeletonRows("largestFilesBody", 5, 5);
+        banner.classList.remove("is-cleaned");
+        $("cleanupSummaryTitle").textContent = "ANALYZING...";
+        renderSkeletonRows("cleanupSummaryBody", 5, 6);
         try {
             const minAgeHours = Number($("minAgeSelect").value || 24);
             const report = await api("/api/cleanup/scan", {
@@ -935,7 +970,7 @@
             loadHistory();
         } catch (err) {
             showToast(err.message, "error");
-            renderLargestFiles(state.lastReport?.largestFiles || []);
+            renderCleanupSummaryTable(state.lastReport, state.lastReportFromScan);
         } finally {
             banner.classList.remove("is-scanning");
             setButtonBusy(btn, false, "", "Analyze");
@@ -945,7 +980,7 @@
     function confirmAndRunCleanup() {
         const targetIds = Array.from(state.selectedTargetIds);
         if (!targetIds.length) {
-            showToast("Please select at least one target to clean.", "error");
+            showToast("Please select at least one item to clean.", "error");
             return;
         }
         const minAgeHours = Number($("minAgeSelect").value || 24);
@@ -959,14 +994,14 @@
 
         openModal(
             "Confirm Custom Clean",
-            `<p>PulseClean will safely remove eligible files (${minAgeHours === 0 ? "all unlocked ages" : `older than ${minAgeHours}h`}) across <strong>${targetIds.length}</strong> selected target(s).</p>
-             ${includesRecycleBin ? `<p style="color: var(--amber);"><strong>Warning:</strong> Recycle Bin / Trash is selected and will be permanently emptied.</p>` : ""}
-             <p>Locked or in-use files are automatically skipped without disrupting active apps.</p>`,
+            `<p>PulseClean will permanently delete eligible files (${minAgeHours === 0 ? "all unlocked ages" : `older than ${minAgeHours}h`}) across <strong>${targetIds.length}</strong> selected item(s).</p>
+             ${includesRecycleBin ? `<p style="color: var(--cc-amber);"><strong>Warning:</strong> Recycle Bin / Trash is selected and will be permanently emptied.</p>` : ""}
+             <p>Locked or in-use OS files are automatically skipped safely.</p>`,
             [
-                { label: "Cancel", cls: "btn-secondary", onClick: closeModal },
+                { label: "Cancel", cls: "btn-cc-outline", onClick: closeModal },
                 {
-                    label: "Run Cleaner",
-                    cls: "btn-danger",
+                    label: "Continue",
+                    cls: "btn-cc-green",
                     onClick: () => {
                         closeModal();
                         executeCleanup(targetIds, minAgeHours, false);
@@ -981,6 +1016,7 @@
         const banner = $("cleanupSummaryBanner");
         setButtonBusy(btn, true, dryRun ? "Simulating..." : "Cleaning...");
         banner.classList.add("is-scanning");
+        $("cleanupSummaryTitle").textContent = dryRun ? "SIMULATING CLEANUP..." : "CLEANING...";
         try {
             const report = await api("/api/cleanup/execute", {
                 method: "POST",
@@ -1000,18 +1036,32 @@
 
     function applyCleanupReport(report, fromScan) {
         state.lastReport = report;
-        $("cleanupSummaryTitle").textContent = report.message;
-        $("cleanupSummarySub").textContent = `Completed in ${report.durationMs} ms • Age filter: ${report.minAgeHours}h`;
+        state.lastReportFromScan = fromScan;
+        const secs = ((report.durationMs || 0) / 1000).toFixed(3);
+        const banner = $("cleanupSummaryBanner");
+        banner.classList.toggle("is-cleaned", !fromScan && !report.dryRun);
+
+        const statusPrefix = fromScan
+            ? "ANALYSIS COMPLETE"
+            : (report.dryRun ? "DRY-RUN SIMULATION COMPLETE" : "CLEANING COMPLETE");
+        $("cleanupSummaryTitle").textContent = `${statusPrefix} - (${secs} secs)`;
         const bytesVal = fromScan || report.dryRun ? report.totalReclaimableBytes : report.totalReclaimedBytes;
         const filesVal = fromScan || report.dryRun ? report.totalEligibleFiles : report.totalDeletedFiles;
+        $("cleanupSummarySub").textContent = fromScan
+            ? `${formatBytes(bytesVal)} to be removed. (Approximate size) • Age filter: ${report.minAgeHours}h`
+            : `${formatBytes(bytesVal)} removed across ${filesVal} ${plural(filesVal, "file")}.`;
+
         $("bannerReclaimable").textContent = formatBytes(bytesVal);
         $("bannerFiles").textContent = String(filesVal);
         $("bannerSkipped").textContent = String(report.totalSkippedFiles);
         $("reclaimableBadge").textContent = formatBytes(bytesVal);
         pulseBadge($("reclaimableBadge"));
 
+        const bar = $("cleanupProgressBar");
+        if (bar) bar.style.width = "100%";
+
         updateHealthPillarsFromReport(report, fromScan);
-        renderCleanupTargets(report);
+        renderCleanupTargets(report, fromScan);
         renderLargestFiles(report.largestFiles || []);
     }
 
@@ -1021,8 +1071,8 @@
             tbody.innerHTML = `<tr><td colspan="5" class="empty-cell">No eligible temp files found for the selected filter.</td></tr>`;
             return;
         }
-        tbody.innerHTML = files.map((f, idx) => `
-            <tr class="row-enter" style="animation-delay:${Math.min(idx * 22, 260)}ms">
+        tbody.innerHTML = files.map((f) => `
+            <tr>
                 <td><span class="pill-tag">${escapeHtml(f.targetId)}</span></td>
                 <td><strong>${escapeHtml(f.fileName)}</strong></td>
                 <td class="mono-cell" title="${escapeHtml(f.fullPath)}">${escapeHtml(f.fullPath)}</td>
@@ -1032,7 +1082,7 @@
         `).join("");
     }
 
-    // Performance Actions & Processes
+    // Performance Optimizer
     async function runFlushDns(elevate = false) {
         const btn = $("flushDnsBtn");
         setButtonBusy(btn, true, elevate ? "Waiting for UAC..." : "Flushing DNS...");
@@ -1044,10 +1094,10 @@
                     `<p>Windows 11 requires Administrator privileges to clear the system DNS resolver cache.</p>
                      <p>Click <strong>Flush with Windows UAC</strong> below to approve a one-time elevation prompt, or restart PulseClean using <code>run-as-admin.bat</code>.</p>`,
                     [
-                        { label: "Cancel", cls: "btn-secondary", onClick: closeModal },
+                        { label: "Cancel", cls: "btn-cc-outline", onClick: closeModal },
                         {
                             label: "Flush with Windows UAC",
-                            cls: "btn-primary",
+                            cls: "btn-cc-blue",
                             onClick: () => {
                                 closeModal();
                                 runFlushDns(true);
@@ -1135,8 +1185,8 @@
             tbody.innerHTML = `<tr><td colspan="6" class="empty-cell">No matching processes found.</td></tr>`;
             return;
         }
-        tbody.innerHTML = filtered.map((p, idx) => `
-            <tr class="row-enter" style="animation-delay:${Math.min(idx * 14, 240)}ms">
+        tbody.innerHTML = filtered.map((p) => `
+            <tr>
                 <td class="num"><span class="mono-pill">${p.pid}</span></td>
                 <td>
                     <strong>${escapeHtml(p.name)}</strong>
@@ -1147,7 +1197,7 @@
                 <td><span class="pill-tag ${p.killable ? "ready" : "partial"}">${escapeHtml(p.protectionReason)}</span></td>
                 <td class="num">
                     ${p.killable
-                        ? `<button type="button" class="btn btn-danger kill-proc-btn" data-pid="${p.pid}" data-name="${escapeHtml(p.name)}" style="padding:5px 10px;font-size:0.75rem;">End Task</button>`
+                        ? `<button type="button" class="btn btn-cc-danger btn-sm kill-proc-btn" data-pid="${p.pid}" data-name="${escapeHtml(p.name)}">End Task</button>`
                         : `<span class="pill-tag">Protected</span>`}
                 </td>
             </tr>
@@ -1163,10 +1213,10 @@
             `End Process "${name}"?`,
             `<p>Terminating <strong>${escapeHtml(name)}</strong> (PID ${pid}) may discard unsaved work in that application.</p>`,
             [
-                { label: "Cancel", cls: "btn-secondary", onClick: closeModal },
+                { label: "Cancel", cls: "btn-cc-outline", onClick: closeModal },
                 {
                     label: "End Process",
-                    cls: "btn-danger",
+                    cls: "btn-cc-danger",
                     onClick: async () => {
                         closeModal();
                         try {
@@ -1182,7 +1232,7 @@
         );
     }
 
-    // Startup Analyzer
+    // Startup
     async function loadStartupApps() {
         try {
             state.startupApps = await api("/api/performance/startup");
@@ -1195,9 +1245,9 @@
             $("startupHighStat").textContent = String(highCount);
             $("startupOtherStat").textContent = String(otherCount);
 
-            $("pillarStartupValue").textContent = `${state.startupApps.length} apps (${highCount} high)`;
+            $("pillarStartupValue").textContent = `${state.startupApps.length} ${plural(state.startupApps.length, "app")}`;
             const sBadge = $("pillarStartupStatus");
-            sBadge.textContent = highCount > 2 ? "Review" : (highCount > 0 ? "Moderate" : "Good");
+            sBadge.textContent = highCount > 2 ? `${highCount} high impact` : (highCount > 0 ? `${highCount} high` : "Good");
             sBadge.className = "pill-tag " + (highCount > 2 ? "warn" : (highCount > 0 ? "partial" : "ready"));
 
             renderStartupTable();
@@ -1216,10 +1266,10 @@
             tbody.innerHTML = `<tr><td colspan="5" class="empty-cell">No matching startup entries detected.</td></tr>`;
             return;
         }
-        tbody.innerHTML = filtered.map((a, idx) => {
+        tbody.innerHTML = filtered.map((a) => {
             const badgeCls = a.impactLevel === "HIGH" ? "warn" : (a.impactLevel === "MEDIUM" ? "partial" : "ready");
             return `
-                <tr class="row-enter" style="animation-delay:${Math.min(idx * 24, 260)}ms">
+                <tr>
                     <td><strong>${escapeHtml(a.name)}</strong></td>
                     <td><span class="pill-tag ${badgeCls}">${escapeHtml(a.impactLevel)}</span></td>
                     <td class="mono-cell">${escapeHtml(a.location)}</td>
@@ -1251,7 +1301,7 @@
             $("analyzerDuration").textContent = `${report.durationMs} ms`;
             renderAnalyzerCategories(report.categories || []);
             renderAnalyzerFiles(report.largestFiles || []);
-            showToast(`Disk Analyzer found ${formatBytes(report.totalBytes)} across ${report.totalFiles.toLocaleString()} files.`, "info");
+            showToast(`Disk Analyzer found ${formatBytes(report.totalBytes)} across ${report.totalFiles.toLocaleString()} ${plural(report.totalFiles, "file")}.`, "info");
         } catch (err) {
             showToast(err.message, "error");
             renderAnalyzerFiles([]);
@@ -1278,12 +1328,12 @@
             list.innerHTML = `<div class="empty-muted">No readable files found in this scope.</div>`;
             return;
         }
-        list.innerHTML = categories.map((c, idx) => `
-            <div class="analyzer-bar-row" style="animation-delay:${Math.min(idx * 40, 280)}ms">
+        list.innerHTML = categories.map((c) => `
+            <div class="analyzer-bar-row">
                 <div class="analyzer-bar-top">
                     <strong>${escapeHtml(c.name)}</strong>
                     <div class="analyzer-bar-meta">
-                        <span>${c.fileCount.toLocaleString()} files</span>
+                        <span>${c.fileCount.toLocaleString()} ${plural(c.fileCount, "file")}</span>
                         <span>${Number(c.percent).toFixed(1)}%</span>
                         <strong>${formatBytes(c.totalBytes)}</strong>
                     </div>
@@ -1301,8 +1351,8 @@
             tbody.innerHTML = `<tr><td colspan="5" class="empty-cell">No files found in this scope.</td></tr>`;
             return;
         }
-        tbody.innerHTML = files.map((f, idx) => `
-            <tr class="row-enter" style="animation-delay:${Math.min(idx * 20, 260)}ms">
+        tbody.innerHTML = files.map((f) => `
+            <tr>
                 <td><span class="pill-tag">${escapeHtml(f.category)}</span></td>
                 <td><strong>${escapeHtml(f.fileName)}</strong></td>
                 <td class="mono-cell" title="${escapeHtml(f.fullPath)}">${escapeHtml(f.fullPath)}</td>
@@ -1322,7 +1372,7 @@
         banner.classList.add("is-scanning");
         state.selectedDupPaths.clear();
         updateDupActionButtons();
-        $("dupGroupsContainer").innerHTML = `<div class="card empty-muted">Scanning sizes &amp; computing SHA-256 digests safely...</div>`;
+        $("dupGroupsContainer").innerHTML = `<div class="cc-panel empty-muted">Scanning sizes &amp; computing SHA-256 digests safely...</div>`;
 
         try {
             const report = await api("/api/tools/duplicates/scan", {
@@ -1331,9 +1381,9 @@
             });
             state.lastDupReport = report;
             $("dupSummaryTitle").textContent = report.duplicateGroupsCount > 0
-                ? `Found ${report.duplicateGroupsCount} duplicate group(s) wasting ${formatBytes(report.wastedBytes)}`
+                ? `Found ${report.duplicateGroupsCount} duplicate ${plural(report.duplicateGroupsCount, "group")} wasting ${formatBytes(report.wastedBytes)}`
                 : `No duplicate files found in ${scope}`;
-            $("dupSummarySub").textContent = `Scanned ${report.scannedFiles.toLocaleString()} files in ${report.durationMs} ms${report.truncated ? " (scan limit reached)" : ""} • ${report.scannedPath}`;
+            $("dupSummarySub").textContent = `Scanned ${report.scannedFiles.toLocaleString()} ${plural(report.scannedFiles, "file")} in ${report.durationMs} ms${report.truncated ? " (scan limit reached)" : ""} • ${report.scannedPath}`;
             $("dupWastedBytes").textContent = formatBytes(report.wastedBytes);
             $("dupGroupsCount").textContent = String(report.duplicateGroupsCount);
             $("dupExtraFiles").textContent = String(report.duplicateFilesCount);
@@ -1345,10 +1395,10 @@
 
             renderDuplicateGroups();
             updateDupActionButtons();
-            showToast(`Duplicate Finder scanned ${report.scannedFiles.toLocaleString()} files (${report.duplicateGroupsCount} groups).`, "info");
+            showToast(`Duplicate Finder scanned ${report.scannedFiles.toLocaleString()} ${plural(report.scannedFiles, "file")} (${report.duplicateGroupsCount} ${plural(report.duplicateGroupsCount, "group")}).`, "info");
         } catch (err) {
             showToast(err.message, "error");
-            $("dupGroupsContainer").innerHTML = `<div class="card empty-muted">Scan failed: ${escapeHtml(err.message)}</div>`;
+            $("dupGroupsContainer").innerHTML = `<div class="cc-panel empty-muted">Scan failed: ${escapeHtml(err.message)}</div>`;
         } finally {
             banner.classList.remove("is-scanning");
             setButtonBusy(btn, false, "", "Find Duplicates");
@@ -1359,7 +1409,7 @@
         const container = $("dupGroupsContainer");
         const groups = state.lastDupReport?.groups || [];
         if (!groups.length) {
-            container.innerHTML = `<div class="card empty-muted">No exact duplicates found for the selected folder and minimum size.</div>`;
+            container.innerHTML = `<div class="cc-panel empty-muted">No exact duplicates found for the selected folder and minimum size.</div>`;
             return;
         }
 
@@ -1367,7 +1417,7 @@
             const shortHash = (g.sha256 || "").slice(0, 12);
             const selectedInGroup = g.files.filter((f) => state.selectedDupPaths.has(f.path)).length;
             return `
-                <article class="card dup-group-card" style="animation-delay:${Math.min(gi * 32, 240)}ms">
+                <article class="cc-panel dup-group-card">
                     <div class="dup-group-header">
                         <div class="dup-group-title">
                             <span class="pill-tag partial">${g.files.length} identical copies</span>
@@ -1375,7 +1425,7 @@
                         </div>
                         <div class="dup-group-stats">
                             <span>Each: <strong>${formatBytes(g.sizeBytes)}</strong></span>
-                            <span class="amber-text">Wasted: <strong>${formatBytes(g.wastedBytes)}</strong></span>
+                            <span class="red-text">Wasted: <strong>${formatBytes(g.wastedBytes)}</strong></span>
                         </div>
                     </div>
                     <div class="dup-files-list">
@@ -1391,7 +1441,7 @@
                                             <span class="dup-file-path" title="${escapeHtml(f.path)}">${escapeHtml(f.path)}</span>
                                         </div>
                                     </label>
-                                    <span class="pill-tag dup-keep-badge ${checked ? "warn" : (fi === 0 && selectedInGroup === 0 ? "ready" : "")}">
+                                    <span class="pill-tag dup-keep-badge ${checked ? "warn" : (isLastUnchecked || (fi === 0 && selectedInGroup === 0) ? "ready" : "")}">
                                         ${checked ? "Delete" : (isLastUnchecked ? "Kept Safe" : (fi === 0 ? "Oldest" : "Copy"))}
                                     </span>
                                 </div>
@@ -1428,12 +1478,11 @@
         const groups = state.lastDupReport?.groups || [];
         state.selectedDupPaths.clear();
         groups.forEach((g) => {
-            // Keep index 0 (oldest modified copy), select the rest
             g.files.slice(1).forEach((f) => state.selectedDupPaths.add(f.path));
         });
         renderDuplicateGroups();
         updateDupActionButtons();
-        showToast(`Selected ${state.selectedDupPaths.size} extra duplicate copy/copies while keeping the oldest file in each group.`, "info");
+        showToast(`Selected ${state.selectedDupPaths.size} extra ${plural(state.selectedDupPaths.size, "copy", "copies")} while keeping the oldest file in each group.`, "info");
     }
 
     function updateDupActionButtons() {
@@ -1454,13 +1503,13 @@
 
         openModal(
             "Confirm Duplicate File Deletion",
-            `<p>PulseClean will permanently delete <strong>${paths.length}</strong> selected duplicate file(s) inside <strong>${escapeHtml(scope)}</strong>.</p>
+            `<p>PulseClean will permanently delete <strong>${paths.length}</strong> selected duplicate ${plural(paths.length, "file")} inside <strong>${escapeHtml(scope)}</strong>.</p>
              <p>The server re-verifies every SHA-256 hash on disk before deleting and guarantees at least <strong>1 identical copy</strong> stays untouched per group.</p>`,
             [
-                { label: "Cancel", cls: "btn-secondary", onClick: closeModal },
+                { label: "Cancel", cls: "btn-cc-outline", onClick: closeModal },
                 {
                     label: "Delete Duplicates",
-                    cls: "btn-danger",
+                    cls: "btn-cc-danger",
                     onClick: async () => {
                         closeModal();
                         await executeDuplicateDelete(scope, paths);
@@ -1495,8 +1544,8 @@
             `<option value="${escapeHtml(p.guid)}">${escapeHtml(p.name)}${p.active ? " (Current)" : ""}</option>`
         ).join("");
         const dnsLabel = state.elevated
-            ? "Flush Windows DNS resolver cache"
-            : "Flush Windows DNS resolver cache (prompts Windows UAC)";
+            ? "Flush DNS resolver cache"
+            : "Flush DNS resolver cache (prompts Windows UAC)";
         openModal(
             "One-Click Turbo Boost",
             `<p>Run a coordinated cleanup and performance sweep across your selected temp folders, DNS cache, and idle RAM working sets.</p>
@@ -1511,8 +1560,8 @@
                  </select>
              </div>`,
             [
-                { label: "Cancel", cls: "btn-secondary", onClick: closeModal },
-                { label: "Launch Turbo Boost", cls: "btn-turbo", onClick: executeTurboBoost }
+                { label: "Cancel", cls: "btn-cc-outline", onClick: closeModal },
+                { label: "Launch Turbo Boost", cls: "btn-cc-green", onClick: executeTurboBoost }
             ]
         );
     }
@@ -1530,7 +1579,6 @@
         };
         closeModal();
         const boostBtn = $("openTurboModalBtn");
-        boostBtn.classList.add("is-busy");
         setButtonBusy(boostBtn, true, "Boosting...");
         try {
             const report = await api("/api/performance/boost", {
@@ -1543,8 +1591,7 @@
         } catch (err) {
             showToast(err.message, "error");
         } finally {
-            boostBtn.classList.remove("is-busy");
-            setButtonBusy(boostBtn, false, "", `<span class="pulse-dot"></span><span class="btn-label">Turbo Boost</span>`);
+            setButtonBusy(boostBtn, false, "", `<span class="btn-label">Turbo Boost</span>`);
         }
     }
 
@@ -1552,13 +1599,13 @@
     async function loadHistory() {
         try {
             const overview = await api("/api/history");
-            animateNumber("lifetimeBytes", overview.totalReclaimedBytes || 0, 550, (v) => {
+            animateNumber("lifetimeBytes", overview.totalReclaimedBytes || 0, 450, (v) => {
                 $("lifetimeReclaimed").textContent = formatBytes(v);
             });
-            animateNumber("lifetimeFiles", overview.totalFilesDeleted || 0, 550, (v) => {
+            animateNumber("lifetimeFiles", overview.totalFilesDeleted || 0, 450, (v) => {
                 $("lifetimeFiles").textContent = String(Math.round(v));
             });
-            animateNumber("lifetimeBoosts", overview.totalBoostRuns || 0, 550, (v) => {
+            animateNumber("lifetimeBoosts", overview.totalBoostRuns || 0, 450, (v) => {
                 $("lifetimeBoosts").textContent = String(Math.round(v));
             });
 
@@ -1568,10 +1615,10 @@
                 tbody.innerHTML = `<tr><td colspan="6" class="empty-cell">No operations logged yet.</td></tr>`;
                 return;
             }
-            tbody.innerHTML = entries.map((e, idx) => {
+            tbody.innerHTML = entries.map((e) => {
                 const statusCls = e.status === "SUCCESS" ? "ready" : (e.status === "FAILED" ? "warn" : "partial");
                 return `
-                    <tr class="row-enter" style="animation-delay:${Math.min(idx * 20, 260)}ms">
+                    <tr>
                         <td class="mono-cell">${formatTime(e.executedAt)}</td>
                         <td><strong>${escapeHtml(e.operationType)}</strong></td>
                         <td><span class="pill-tag ${statusCls}">${escapeHtml(e.status)}</span></td>
@@ -1645,7 +1692,7 @@
         }
     }
 
-    // Animated Modal & Toast helpers
+    // Modal & Toast helpers
     function openModal(title, bodyHtml, buttons) {
         if (state.modalCloseTimer) {
             clearTimeout(state.modalCloseTimer);
@@ -1676,7 +1723,7 @@
         state.modalCloseTimer = setTimeout(() => {
             backdrop.classList.add("hidden");
             state.modalCloseTimer = null;
-        }, prefersReducedMotion ? 0 : 240);
+        }, prefersReducedMotion ? 0 : 180);
     }
 
     function showToast(message, type = "info") {
@@ -1706,7 +1753,7 @@
             if (toast.dataset.dismissing) return;
             toast.dataset.dismissing = "1";
             toast.classList.add("is-leaving");
-            setTimeout(() => toast.remove(), prefersReducedMotion ? 0 : 280);
+            setTimeout(() => toast.remove(), prefersReducedMotion ? 0 : 220);
         };
 
         let timer = setTimeout(dismiss, 5400);
@@ -1715,6 +1762,10 @@
             timer = setTimeout(dismiss, 2200);
         });
         toast.addEventListener("click", dismiss);
+    }
+
+    function plural(count, singular, pluralForm) {
+        return Number(count) === 1 ? singular : (pluralForm || `${singular}s`);
     }
 
     function formatBytes(bytes) {
