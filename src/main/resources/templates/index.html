@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PulseClean — Laptop Temp Cleanup &amp; Performance Suite</title>
-    <link rel="stylesheet" href="/css/app.css?v=8">
+    <link rel="stylesheet" href="/css/app.css?v=9">
 </head>
 <body th:attr="data-portal-mode=${portalMode}">
 <div class="ambient-bg" aria-hidden="true">
@@ -70,8 +70,8 @@
             <h2>Clean &amp; Boost <em>Your Own</em> Laptop Safely</h2>
             <p>
                 Web browsers strictly block cloud websites from touching your local temp folders, processes, or DNS cache.
-                Run PulseClean locally on your laptop to get real-time CPU/RAM telemetry, safe temp &amp; browser-cache cleanup,
-                and one-click Turbo Boost — with zero data sent to any external server.
+                Run PulseClean locally on your laptop to get CCleaner-style Health Check, Custom Clean, Disk Analyzer,
+                Duplicate Finder, and one-click Turbo Boost — with zero data sent to any external server.
             </p>
             <div class="portal-cta-row">
                 <a class="btn btn-turbo" href="https://github.com/ManojIN/pulseclean-laptop-optimizer/releases/latest/download/PulseClean-1.0.0.exe" rel="noopener noreferrer">
@@ -121,7 +121,7 @@
             </article>
         </div>
         <p class="portal-privacy-note">
-            To view exact live RAM/CPU graphs, running apps, startup items, and reclaimable temp gigabytes on this laptop, run PulseClean locally below.
+            To view exact live RAM/CPU graphs, running apps, startup items, duplicate files, and reclaimable temp gigabytes on this laptop, run PulseClean locally below.
         </p>
     </section>
 
@@ -131,7 +131,7 @@
                 <h3>Windows 10 / 11</h3>
                 <span class="pill-tag ready hidden" id="portalBadgeWindows">Recommended for you</span>
             </div>
-            <p class="target-desc">Full support: User Temp, System Temp, Chrome/Edge multi-profile cache, Crash Dumps, Recycle Bin, DNS flush (UAC/Admin), RAM trim &amp; power plans.</p>
+            <p class="target-desc">Full support: Health Check, Custom Clean, Chrome/Edge multi-profile cache, Disk Analyzer, Duplicate Finder, DNS flush (UAC/Admin), RAM trim &amp; power plans.</p>
             <div class="portal-cmd-box">
                 <code>run-app.bat &nbsp; (or run-as-admin.bat)</code>
                 <button type="button" class="mini-action-btn copy-cmd-btn" data-copy="run-app.bat">Copy CLI</button>
@@ -174,436 +174,747 @@
 
     <section class="portal-features-grid" aria-label="Included Desktop Features">
         <article class="card portal-feature-card">
-            <div class="action-icon icon-cyan">TMP</div>
-            <h3>Safe Temp &amp; Cache Cleaner</h3>
-            <p>Allowlisted folders, age safety filters (default 24h), symlink protection, dry-run simulation, and largest-file inspection.</p>
+            <div class="action-icon icon-emerald">HCK</div>
+            <h3>Health Check Wizard</h3>
+            <p>One-click diagnostic across Junk Files, Memory, Startup Impact, and Browser Caches with Make It Better cleanup.</p>
         </article>
         <article class="card portal-feature-card">
-            <div class="action-icon icon-emerald">CPU</div>
-            <h3>Live Hardware Telemetry</h3>
-            <p>Real-time Health Score ring, smooth curved CPU &amp; RAM sparklines, disk space overview, uptime, and battery status.</p>
+            <div class="action-icon icon-cyan">CLN</div>
+            <h3>Custom Clean Tree</h3>
+            <p>Two-pane category checkboxes, age safety filters (default 24h), symlink guards, dry-run simulation, and largest-file preview.</p>
         </article>
         <article class="card portal-feature-card">
-            <div class="action-icon icon-amber">BST</div>
-            <h3>One-Click Turbo Boost</h3>
-            <p>Coordinates temp cleanup, DNS cache flushing, idle process RAM working-set trim, and Windows power plan switching.</p>
+            <div class="action-icon icon-amber">DSK</div>
+            <h3>Disk Analyzer &amp; Duplicates</h3>
+            <p>Category storage breakdown, top 25 largest files, and two-phase SHA-256 duplicate finder that always keeps one copy safe.</p>
         </article>
         <article class="card portal-feature-card">
-            <div class="action-icon icon-cyan">LOG</div>
-            <h3>Startup, Processes &amp; Schedules</h3>
-            <p>Protected OS-safe process manager, startup boot-impact analyzer, persistent H2 audit log, and scheduled auto-cleanup.</p>
+            <div class="action-icon icon-cyan">OPT</div>
+            <h3>Performance &amp; Schedules</h3>
+            <p>OS-safe process manager, startup analyzer, DNS flush (UAC/Admin), RAM trim, H2 audit log, and scheduled auto-cleanup.</p>
         </article>
     </section>
 </main>
 
-<div class="app-shell">
-    <!-- Top Header / Command Bar -->
-    <header class="topbar">
-        <div class="brand-group">
+<!-- Classic CCleaner Desktop App Shell -->
+<div class="app-shell cc-layout">
+    <!-- Left Vertical Navigation Sidebar -->
+    <aside class="cc-sidebar" aria-label="PulseClean Navigation">
+        <div class="cc-brand">
             <div class="brand-mark" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <path d="M12 2L4 6v6c0 5.25 3.4 10.15 8 11.4 4.6-1.25 8-6.15 8-11.4V6l-8-4z"/>
                     <path d="M9 12l2 2 4-4"/>
                 </svg>
             </div>
-            <div>
-                <div class="brand-title-row">
-                    <h1>PulseClean</h1>
-                    <span class="host-pill" id="hostPill">Connecting...</span>
-                    <span class="privilege-pill" id="privilegePill">--</span>
-                </div>
-                <p class="brand-subtitle" id="osSubtitle">Laptop Temp Cleanup &amp; Performance Suite</p>
+            <div class="cc-brand-text">
+                <h1>PulseClean</h1>
+                <span class="cc-brand-sub" id="sidebarOsTag">PC Optimizer</span>
             </div>
         </div>
 
-        <div class="topbar-actions">
-            <label class="toggle-chip live-toggle-chip" title="Auto-refresh live CPU &amp; RAM telemetry every 3 seconds">
-                <input type="checkbox" id="autoRefreshToggle" checked>
-                <span class="live-status-dot" id="liveStatusDot" aria-hidden="true"></span>
-                <span>Live Telemetry (3s)</span>
-            </label>
-            <button type="button" class="btn btn-secondary" id="refreshAllBtn">
-                <svg class="btn-icon spin-target" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                    <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
-                    <polyline points="21 3 21 9 15 9"/>
+        <nav class="cc-nav" id="sidebarNav" role="tablist" aria-orientation="vertical" aria-label="Workspace Sections">
+            <span class="cc-nav-rail" id="navRail" aria-hidden="true"></span>
+
+            <button type="button" class="cc-nav-item active" data-tab="health" role="tab" aria-selected="true">
+                <svg class="cc-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+                    <path d="M12 21s-7-4.35-9.5-8.5C.5 9 2.5 4.5 7 4.5c2.2 0 3.9 1.2 5 2.7 1.1-1.5 2.8-2.7 5-2.7 4.5 0 6.5 4.5 4.5 8C19 16.65 12 21 12 21z"/>
+                    <path d="M7.5 12h2l1.5-2.5 2 5 1.5-2.5h2"/>
                 </svg>
-                <span>Refresh Now</span>
+                <span class="cc-nav-label">Health Check</span>
             </button>
-            <button type="button" class="btn btn-turbo" id="openTurboModalBtn">
-                <span class="pulse-dot"></span>
-                <span class="btn-label">Turbo Boost</span>
+
+            <button type="button" class="cc-nav-item" data-tab="cleanup" role="tab" aria-selected="false">
+                <svg class="cc-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+                    <path d="M3 6h18"/>
+                    <path d="M8 6V4h8v2"/>
+                    <path d="M6 6l1 14a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-14"/>
+                    <line x1="10" y1="11" x2="10" y2="17"/>
+                    <line x1="14" y1="11" x2="14" y2="17"/>
+                </svg>
+                <span class="cc-nav-label">Custom Clean</span>
+                <span class="tab-counter" id="reclaimableBadge">Scan</span>
             </button>
+
+            <button type="button" class="cc-nav-item" data-tab="performance" role="tab" aria-selected="false">
+                <svg class="cc-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+                    <path d="M12 14l4-4"/>
+                    <path d="M3.34 19a10 10 0 1 1 17.32 0"/>
+                    <circle cx="12" cy="14" r="1.5"/>
+                </svg>
+                <span class="cc-nav-label">Performance</span>
+            </button>
+
+            <button type="button" class="cc-nav-item" data-tab="startup" role="tab" aria-selected="false">
+                <svg class="cc-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+                    <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
+                </svg>
+                <span class="cc-nav-label">Startup</span>
+                <span class="tab-counter" id="startupCountBadge">0</span>
+            </button>
+
+            <button type="button" class="cc-nav-item" data-tab="analyzer" role="tab" aria-selected="false">
+                <svg class="cc-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+                    <path d="M21.21 15.89A10 10 0 1 1 8 2.83"/>
+                    <path d="M22 12A10 10 0 0 0 12 2v10z"/>
+                </svg>
+                <span class="cc-nav-label">Disk Analyzer</span>
+            </button>
+
+            <button type="button" class="cc-nav-item" data-tab="duplicates" role="tab" aria-selected="false">
+                <svg class="cc-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+                    <rect x="9" y="9" width="13" height="13" rx="2"/>
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                </svg>
+                <span class="cc-nav-label">Duplicate Finder</span>
+                <span class="tab-counter hidden" id="duplicateCountBadge">0</span>
+            </button>
+
+            <button type="button" class="cc-nav-item" data-tab="history" role="tab" aria-selected="false">
+                <svg class="cc-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+                    <circle cx="12" cy="12" r="3"/>
+                    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+                </svg>
+                <span class="cc-nav-label">Options &amp; History</span>
+            </button>
+        </nav>
+
+        <!-- Sidebar Live Mini Telemetry Meter -->
+        <div class="cc-sidebar-meter" aria-label="Compact System Telemetry">
+            <div class="cc-meter-head">
+                <span class="host-pill" id="hostPill">Connecting...</span>
+                <span class="privilege-pill" id="privilegePill">--</span>
+            </div>
+            <div class="cc-meter-row">
+                <span>CPU</span>
+                <strong id="sidebarCpuVal">--%</strong>
+            </div>
+            <div class="progress-track cc-mini-track">
+                <div class="progress-fill fill-cyan" id="sidebarCpuBar" style="width: 0%"></div>
+            </div>
+            <div class="cc-meter-row">
+                <span>RAM</span>
+                <strong id="sidebarRamVal">--%</strong>
+            </div>
+            <div class="progress-track cc-mini-track">
+                <div class="progress-fill fill-emerald" id="sidebarRamBar" style="width: 0%"></div>
+            </div>
         </div>
-    </header>
+    </aside>
 
-    <!-- Status Toast Container -->
-    <div id="toastRegion" class="toast-region" aria-live="polite"></div>
-
-    <!-- Live Telemetry Overview Grid -->
-    <section class="telemetry-grid" aria-label="System Health Telemetry">
-        <!-- Health Score Card -->
-        <article class="card health-card">
-            <div class="card-header">
-                <span class="card-label">Laptop Health Score</span>
-                <span class="status-badge" id="healthStatusBadge">--</span>
+    <!-- Main Workspace Area -->
+    <main class="cc-workspace">
+        <!-- Compact Top Command Bar -->
+        <header class="topbar cc-topbar">
+            <div class="cc-view-heading">
+                <h2 id="viewTitle">Health Check</h2>
+                <p class="brand-subtitle" id="viewSubtitle">Quickly scan junk files, memory pressure, browser caches, and startup impact</p>
             </div>
-            <div class="health-body">
-                <div class="ring-wrap">
-                    <svg class="ring-svg" viewBox="0 0 120 120">
-                        <circle class="ring-track" cx="60" cy="60" r="50"/>
-                        <circle class="ring-progress" id="healthRingCircle" cx="60" cy="60" r="50"
-                                stroke-dasharray="314.16" stroke-dashoffset="314.16"/>
-                    </svg>
-                    <div class="ring-center">
-                        <span class="ring-value" id="healthScoreValue">--</span>
-                        <span class="ring-unit">/ 100</span>
-                    </div>
-                </div>
-                <div class="health-meta">
-                    <p class="health-advice" id="healthAdvice">Sampling hardware &amp; OS metrics...</p>
-                </div>
-            </div>
-            <div class="meta-kv">
-                <div><span class="kv-k">Uptime</span><span class="kv-v" id="uptimeValue">--</span></div>
-                <div><span class="kv-k">Power Plan</span><span class="kv-v" id="powerPlanBadge">--</span></div>
-                <div><span class="kv-k">Battery</span><span class="kv-v" id="batteryValue">--</span></div>
-            </div>
-        </article>
-
-        <!-- CPU Card -->
-        <article class="card metric-card">
-            <div class="card-header">
-                <span class="card-label">CPU Utilization</span>
-                <span class="mono-pill" id="cpuCoresLabel">-- cores</span>
-            </div>
-            <div class="metric-main">
-                <span class="metric-big" id="cpuPercentValue">--%</span>
-                <span class="metric-sub" id="cpuArchLabel">--</span>
-            </div>
-            <div class="progress-track">
-                <div class="progress-fill fill-cyan" id="cpuProgressBar" style="width: 0%"></div>
-            </div>
-            <div class="sparkline-box">
-                <svg class="sparkline" id="cpuSparkline" viewBox="0 0 240 48" preserveAspectRatio="none"></svg>
-            </div>
-        </article>
-
-        <!-- RAM Card -->
-        <article class="card metric-card">
-            <div class="card-header">
-                <span class="card-label">Memory (RAM)</span>
-                <button type="button" class="mini-action-btn" id="quickTrimRamBtn">Trim RAM</button>
-            </div>
-            <div class="metric-main">
-                <span class="metric-big" id="ramPercentValue">--%</span>
-                <span class="metric-sub" id="ramDetailLabel">-- / -- GB used</span>
-            </div>
-            <div class="progress-track">
-                <div class="progress-fill fill-emerald" id="ramProgressBar" style="width: 0%"></div>
-            </div>
-            <div class="sparkline-box">
-                <svg class="sparkline" id="ramSparkline" viewBox="0 0 240 48" preserveAspectRatio="none"></svg>
-            </div>
-        </article>
-
-        <!-- Disks Card -->
-        <article class="card metric-card">
-            <div class="card-header">
-                <span class="card-label">Storage Drives</span>
-                <span class="mono-pill" id="swapSummaryLabel">Swap: --</span>
-            </div>
-            <div class="disk-list" id="diskListContainer">
-                <div class="empty-muted">Loading drives...</div>
-            </div>
-        </article>
-    </section>
-
-    <!-- Primary Workspace Tabs -->
-    <nav class="tab-bar" id="tabBar" role="tablist" aria-label="Workspace Sections">
-        <span class="tab-glider" id="tabGlider" aria-hidden="true"></span>
-        <button type="button" class="tab-btn active" data-tab="cleanup" role="tab" aria-selected="true">
-            Temp &amp; Junk Cleanup
-            <span class="tab-counter" id="reclaimableBadge">Scan</span>
-        </button>
-        <button type="button" class="tab-btn" data-tab="performance" role="tab" aria-selected="false">
-            Performance &amp; Processes
-        </button>
-        <button type="button" class="tab-btn" data-tab="startup" role="tab" aria-selected="false">
-            Startup Analyzer
-            <span class="tab-counter" id="startupCountBadge">0</span>
-        </button>
-        <button type="button" class="tab-btn" data-tab="history" role="tab" aria-selected="false">
-            History &amp; Auto-Cleanup
-        </button>
-    </nav>
-
-    <!-- TAB 1: TEMP & JUNK CLEANUP -->
-    <section class="tab-panel active" id="tab-cleanup" role="tabpanel">
-        <div class="panel-toolbar">
-            <div class="toolbar-left">
-                <div class="control-group">
-                    <label for="minAgeSelect">File Age Safety Filter</label>
-                    <select id="minAgeSelect" class="select-input">
-                        <option value="24" selected>Older than 24 hours (Recommended)</option>
-                        <option value="168">Older than 7 days (Conservative)</option>
-                        <option value="1">Older than 1 hour</option>
-                        <option value="0">All unlocked files (Aggressive)</option>
-                    </select>
-                </div>
-                <label class="toggle-chip">
-                    <input type="checkbox" id="dryRunToggle">
-                    <span>Dry-Run Simulation Only</span>
+            <div class="topbar-actions">
+                <label class="toggle-chip live-toggle-chip" title="Auto-refresh live CPU &amp; RAM telemetry every 3 seconds">
+                    <input type="checkbox" id="autoRefreshToggle" checked>
+                    <span class="live-status-dot" id="liveStatusDot" aria-hidden="true"></span>
+                    <span>Live Telemetry (3s)</span>
                 </label>
+                <button type="button" class="btn btn-secondary" id="refreshAllBtn">
+                    <svg class="btn-icon spin-target" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+                        <polyline points="21 3 21 9 15 9"/>
+                    </svg>
+                    <span>Refresh</span>
+                </button>
+                <button type="button" class="btn btn-turbo" id="openTurboModalBtn">
+                    <span class="pulse-dot"></span>
+                    <span class="btn-label">Turbo Boost</span>
+                </button>
             </div>
-            <div class="toolbar-right">
-                <button type="button" class="btn btn-secondary" id="selectSafeDefaultsBtn">Select Safe Defaults</button>
-                <button type="button" class="btn btn-primary" id="scanCleanupBtn">Scan Junk Files</button>
-                <button type="button" class="btn btn-danger" id="executeCleanupBtn">Clean Selected</button>
-            </div>
-        </div>
+        </header>
 
-        <div class="cleanup-summary-banner" id="cleanupSummaryBanner">
-            <div>
-                <strong id="cleanupSummaryTitle">Ready to scan your laptop temp and browser cache directories</strong>
-                <p id="cleanupSummarySub">No files are deleted during a scan. Locked OS files are always skipped safely.</p>
-            </div>
-            <div class="banner-stats">
-                <div class="banner-stat">
-                    <span class="bs-val" id="bannerReclaimable">--</span>
-                    <span class="bs-lbl">Reclaimable</span>
-                </div>
-                <div class="banner-stat">
-                    <span class="bs-val" id="bannerFiles">--</span>
-                    <span class="bs-lbl">Eligible Files</span>
-                </div>
-                <div class="banner-stat">
-                    <span class="bs-val" id="bannerSkipped">--</span>
-                    <span class="bs-lbl">Locked / Skipped</span>
-                </div>
-            </div>
-        </div>
+        <!-- Status Toast Container -->
+        <div id="toastRegion" class="toast-region" aria-live="polite"></div>
 
-        <div class="targets-grid" id="cleanupTargetsGrid">
-            <div class="empty-muted">Loading cleanup targets...</div>
-        </div>
-
-        <div class="card table-card">
-            <div class="card-header">
-                <div>
-                    <h2 class="section-title">Largest Reclaimable Files Preview</h2>
-                    <p class="section-sub">Top temporary &amp; cache files detected during your most recent scan</p>
-                </div>
-            </div>
-            <div class="table-wrap">
-                <table class="data-table">
-                    <thead>
-                    <tr>
-                        <th>Category</th>
-                        <th>File Name</th>
-                        <th>Path</th>
-                        <th class="num">Age</th>
-                        <th class="num">Size</th>
-                    </tr>
-                    </thead>
-                    <tbody id="largestFilesBody">
-                    <tr><td colspan="5" class="empty-cell">Click "Scan Junk Files" to inspect reclaimable files.</td></tr>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </section>
-
-    <!-- TAB 2: PERFORMANCE & PROCESSES -->
-    <section class="tab-panel" id="tab-performance" role="tabpanel">
-        <div class="action-cards-grid">
-            <article class="card action-card">
-                <div class="action-icon icon-cyan">DNS</div>
-                <h3>Flush DNS Resolver Cache</h3>
-                <p>Clears stale Windows DNS entries to resolve sluggish page lookups and network hiccups immediately.</p>
-                <div class="action-hint hidden" id="dnsElevationHint"></div>
-                <button type="button" class="btn btn-primary" id="flushDnsBtn">Flush DNS Now</button>
-            </article>
-
-            <article class="card action-card">
-                <div class="action-icon icon-emerald">RAM</div>
-                <h3>Trim Idle Process Memory</h3>
-                <p>Safely releases excess working-set memory from idle user applications while protecting OS processes.</p>
-                <button type="button" class="btn btn-primary" id="trimMemoryBtn">Optimize Memory</button>
-            </article>
-
-            <article class="card action-card">
-                <div class="action-icon icon-amber">PWR</div>
-                <h3>Windows Power Plan</h3>
-                <p>Switch active Windows power scheme between performance and battery-conscious profiles.</p>
-                <div class="power-plan-row">
-                    <select id="powerPlanSelect" class="select-input"></select>
-                    <button type="button" class="btn btn-secondary" id="applyPowerPlanBtn">Apply</button>
-                </div>
-            </article>
-        </div>
-
-        <div class="card table-card">
-            <div class="card-header table-controls-header">
-                <div>
-                    <h2 class="section-title">Top Resource-Consuming Processes</h2>
-                    <p class="section-sub">Monitor heavy background apps; critical Windows kernel &amp; OS processes are protected</p>
-                </div>
-                <div class="toolbar-right">
-                    <input type="search" id="processSearchInput" class="text-input" placeholder="Filter by name or PID...">
-                    <select id="processSortSelect" class="select-input">
-                        <option value="memory" selected>Sort by RAM Usage</option>
-                        <option value="cpu">Sort by CPU Time</option>
-                    </select>
-                    <button type="button" class="btn btn-secondary" id="refreshProcessesBtn">Reload Processes</button>
-                </div>
-            </div>
-            <div class="table-wrap">
-                <table class="data-table">
-                    <thead>
-                    <tr>
-                        <th class="num">PID</th>
-                        <th>Process Name</th>
-                        <th class="num">Memory (MB)</th>
-                        <th class="num">CPU (s)</th>
-                        <th>Protection</th>
-                        <th class="num">Action</th>
-                    </tr>
-                    </thead>
-                    <tbody id="processesTableBody">
-                    <tr><td colspan="6" class="empty-cell">Open this tab or click Reload Processes to inspect active apps.</td></tr>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </section>
-
-    <!-- TAB 3: STARTUP ANALYZER -->
-    <section class="tab-panel" id="tab-startup" role="tabpanel">
-        <div class="card table-card">
-            <div class="card-header table-controls-header">
-                <div>
-                    <h2 class="section-title">Windows Startup Programs</h2>
-                    <p class="section-sub">Applications configured to launch automatically at Windows sign-in and impact boot time</p>
-                </div>
-                <button type="button" class="btn btn-secondary" id="refreshStartupBtn">Rescan Startup Apps</button>
-            </div>
-            <div class="table-wrap">
-                <table class="data-table">
-                    <thead>
-                    <tr>
-                        <th>Application</th>
-                        <th>Impact</th>
-                        <th>Location</th>
-                        <th>Command</th>
-                        <th>Recommendation</th>
-                    </tr>
-                    </thead>
-                    <tbody id="startupTableBody">
-                    <tr><td colspan="5" class="empty-cell">Loading startup applications...</td></tr>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </section>
-
-    <!-- TAB 4: HISTORY & AUTO-CLEANUP -->
-    <section class="tab-panel" id="tab-history" role="tabpanel">
-        <div class="lifetime-grid">
-            <article class="card stat-card">
-                <span class="card-label">Lifetime Disk Space Reclaimed</span>
-                <span class="stat-big emerald-text" id="lifetimeReclaimed">--</span>
-            </article>
-            <article class="card stat-card">
-                <span class="card-label">Total Temp Files Cleaned</span>
-                <span class="stat-big cyan-text" id="lifetimeFiles">--</span>
-            </article>
-            <article class="card stat-card">
-                <span class="card-label">Turbo Boost Runs</span>
-                <span class="stat-big amber-text" id="lifetimeBoosts">--</span>
-            </article>
-        </div>
-
-        <div class="history-layout">
-            <article class="card policy-card">
-                <div class="card-header">
-                    <div>
-                        <h2 class="section-title">Scheduled Maintenance Policy</h2>
-                        <p class="section-sub">Automatically clean aged temp files on a safe background cadence</p>
-                    </div>
-                </div>
-                <form id="automationForm" class="policy-form">
-                    <label class="toggle-chip">
-                        <input type="checkbox" id="policyEnabled">
-                        <span>Enable Automated Background Cleanup</span>
-                    </label>
-
-                    <div class="form-row">
-                        <div class="control-group">
-                            <label for="policyInterval">Run Interval (minutes)</label>
-                            <select id="policyInterval" class="select-input">
-                                <option value="60">Every 1 hour</option>
-                                <option value="360">Every 6 hours</option>
-                                <option value="720">Every 12 hours</option>
-                                <option value="1440">Every 24 hours</option>
-                            </select>
-                        </div>
-                        <div class="control-group">
-                            <label for="policyMinAge">Minimum File Age</label>
-                            <select id="policyMinAge" class="select-input">
-                                <option value="24">24 hours</option>
-                                <option value="72">3 days</option>
-                                <option value="168">7 days</option>
-                            </select>
+        <!-- VIEW 1: HEALTH CHECK (Default CCleaner Wizard) -->
+        <section class="tab-panel active" id="tab-health" role="tabpanel">
+            <article class="card hc-hero" id="hcHeroCard">
+                <div class="hc-hero-left">
+                    <div class="ring-wrap hc-ring-wrap">
+                        <svg class="ring-svg" viewBox="0 0 120 120">
+                            <circle class="ring-track" cx="60" cy="60" r="50"/>
+                            <circle class="ring-progress" id="healthRingCircle" cx="60" cy="60" r="50"
+                                    stroke-dasharray="314.16" stroke-dashoffset="314.16"/>
+                        </svg>
+                        <div class="ring-center">
+                            <span class="ring-value" id="healthScoreValue">--</span>
+                            <span class="ring-unit">/ 100</span>
                         </div>
                     </div>
-
-                    <div class="control-group">
-                        <label>Scheduled Cleanup Targets</label>
-                        <div class="policy-targets-box" id="policyTargetsBox"></div>
+                </div>
+                <div class="hc-hero-body">
+                    <div class="hc-status-line">
+                        <span class="status-badge" id="healthStatusBadge">--</span>
+                        <span class="mono-pill" id="osSubtitle">Sampling system...</span>
                     </div>
-
-                    <label class="toggle-chip">
-                        <input type="checkbox" id="policyFlushDns">
-                        <span>Also flush DNS cache during scheduled runs</span>
-                    </label>
-
-                    <div class="policy-timestamps">
-                        <span>Last Run: <strong id="policyLastRun">Never</strong></span>
-                        <span>Next Run: <strong id="policyNextRun">Disabled</strong></span>
+                    <h3 class="hc-headline" id="hcHeadline">Welcome to PulseClean Health Check</h3>
+                    <p class="health-advice" id="healthAdvice">Sampling hardware &amp; OS metrics...</p>
+                    <div class="hc-cta-row">
+                        <button type="button" class="btn btn-primary btn-lg" id="hcScanBtn">
+                            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                                <circle cx="11" cy="11" r="7"/>
+                                <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                            </svg>
+                            <span>Scan Health</span>
+                        </button>
+                        <button type="button" class="btn btn-turbo btn-lg" id="hcFixBtn">
+                            <span class="pulse-dot"></span>
+                            <span>Make It Better</span>
+                        </button>
                     </div>
-
-                    <button type="submit" class="btn btn-primary">Save Schedule Policy</button>
-                </form>
+                </div>
+                <div class="meta-kv hc-meta-strip">
+                    <div><span class="kv-k">Uptime</span><span class="kv-v" id="uptimeValue">--</span></div>
+                    <div><span class="kv-k">Power Plan</span><span class="kv-v" id="powerPlanBadge">--</span></div>
+                    <div><span class="kv-k">Battery</span><span class="kv-v" id="batteryValue">--</span></div>
+                </div>
             </article>
 
-            <article class="card table-card">
+            <!-- 4 CCleaner Health Pillars -->
+            <div class="hc-pillars-grid" aria-label="Health Check Pillars">
+                <button type="button" class="card hc-pillar-card" data-goto-tab="cleanup">
+                    <div class="hc-pillar-top">
+                        <span class="action-icon icon-cyan">TMP</span>
+                        <span class="pill-tag" id="pillarJunkStatus">Unscanned</span>
+                    </div>
+                    <h4>Junk Files</h4>
+                    <strong class="hc-pillar-val" id="pillarJunkValue">Click Scan Health</strong>
+                    <span class="hc-pillar-sub" id="pillarJunkSub">System temp, logs &amp; crash dumps</span>
+                </button>
+
+                <button type="button" class="card hc-pillar-card" data-goto-tab="cleanup">
+                    <div class="hc-pillar-top">
+                        <span class="action-icon icon-amber">WEB</span>
+                        <span class="pill-tag" id="pillarBrowserStatus">Unscanned</span>
+                    </div>
+                    <h4>Browser Caches</h4>
+                    <strong class="hc-pillar-val" id="pillarBrowserValue">Click Scan Health</strong>
+                    <span class="hc-pillar-sub" id="pillarBrowserSub">Chrome &amp; Edge multi-profile caches</span>
+                </button>
+
+                <button type="button" class="card hc-pillar-card" data-goto-tab="performance">
+                    <div class="hc-pillar-top">
+                        <span class="action-icon icon-emerald">RAM</span>
+                        <span class="pill-tag ready" id="pillarRamStatus">Live</span>
+                    </div>
+                    <h4>Performance &amp; RAM</h4>
+                    <strong class="hc-pillar-val" id="pillarRamValue">--%</strong>
+                    <span class="hc-pillar-sub" id="pillarRamSub">Idle working sets &amp; DNS resolver</span>
+                </button>
+
+                <button type="button" class="card hc-pillar-card" data-goto-tab="startup">
+                    <div class="hc-pillar-top">
+                        <span class="action-icon icon-cyan">APP</span>
+                        <span class="pill-tag" id="pillarStartupStatus">Checking</span>
+                    </div>
+                    <h4>Startup Impact</h4>
+                    <strong class="hc-pillar-val" id="pillarStartupValue">-- apps</strong>
+                    <span class="hc-pillar-sub" id="pillarStartupSub">Programs launching at sign-in</span>
+                </button>
+            </div>
+
+            <!-- Compact Live Hardware Telemetry Strip -->
+            <section class="telemetry-grid hc-telemetry-strip" aria-label="Live Hardware Telemetry">
+                <article class="card metric-card">
+                    <div class="card-header">
+                        <span class="card-label">CPU Utilization</span>
+                        <span class="mono-pill" id="cpuCoresLabel">-- cores</span>
+                    </div>
+                    <div class="metric-main">
+                        <span class="metric-big" id="cpuPercentValue">--%</span>
+                        <span class="metric-sub" id="cpuArchLabel">--</span>
+                    </div>
+                    <div class="progress-track">
+                        <div class="progress-fill fill-cyan" id="cpuProgressBar" style="width: 0%"></div>
+                    </div>
+                    <div class="sparkline-box">
+                        <svg class="sparkline" id="cpuSparkline" viewBox="0 0 240 48" preserveAspectRatio="none"></svg>
+                    </div>
+                </article>
+
+                <article class="card metric-card">
+                    <div class="card-header">
+                        <span class="card-label">Memory (RAM)</span>
+                        <button type="button" class="mini-action-btn" id="quickTrimRamBtn">Trim RAM</button>
+                    </div>
+                    <div class="metric-main">
+                        <span class="metric-big" id="ramPercentValue">--%</span>
+                        <span class="metric-sub" id="ramDetailLabel">-- / -- GB used</span>
+                    </div>
+                    <div class="progress-track">
+                        <div class="progress-fill fill-emerald" id="ramProgressBar" style="width: 0%"></div>
+                    </div>
+                    <div class="sparkline-box">
+                        <svg class="sparkline" id="ramSparkline" viewBox="0 0 240 48" preserveAspectRatio="none"></svg>
+                    </div>
+                </article>
+
+                <article class="card metric-card">
+                    <div class="card-header">
+                        <span class="card-label">Storage Drives</span>
+                        <span class="mono-pill" id="swapSummaryLabel">Swap: --</span>
+                    </div>
+                    <div class="disk-list" id="diskListContainer">
+                        <div class="empty-muted">Loading drives...</div>
+                    </div>
+                </article>
+            </section>
+        </section>
+
+        <!-- VIEW 2: CUSTOM CLEAN (Two-Pane CCleaner Category Tree) -->
+        <section class="tab-panel" id="tab-cleanup" role="tabpanel">
+            <div class="custom-clean-split">
+                <!-- Left Pane: Category Checkbox Tree -->
+                <aside class="card cc-clean-tree-card" aria-label="Cleanup Categories">
+                    <div class="card-header tree-card-header">
+                        <div>
+                            <h3 class="section-title">Categories</h3>
+                            <p class="section-sub">Choose what to analyze &amp; clean</p>
+                        </div>
+                    </div>
+                    <div class="tree-bulk-actions">
+                        <button type="button" class="mini-action-btn" id="selectSafeDefaultsBtn">Safe Defaults</button>
+                        <button type="button" class="mini-link-btn" id="selectAllTargetsBtn">Select All</button>
+                        <button type="button" class="mini-link-btn" id="clearAllTargetsBtn">Clear</button>
+                    </div>
+
+                    <div class="category-tree" id="cleanupCategoryTree">
+                        <div class="empty-muted">Loading cleanup categories...</div>
+                    </div>
+
+                    <div class="tree-controls-footer">
+                        <div class="control-group">
+                            <label for="minAgeSelect">File Age Safety Filter</label>
+                            <select id="minAgeSelect" class="select-input">
+                                <option value="24" selected>Older than 24 hours (Recommended)</option>
+                                <option value="168">Older than 7 days (Conservative)</option>
+                                <option value="1">Older than 1 hour</option>
+                                <option value="0">All unlocked files (Aggressive)</option>
+                            </select>
+                        </div>
+                        <label class="toggle-chip">
+                            <input type="checkbox" id="dryRunToggle">
+                            <span>Dry-Run Simulation Only</span>
+                        </label>
+                    </div>
+                </aside>
+
+                <!-- Right Pane: Summary + Analyze/Run Cleaner + Results -->
+                <div class="cc-clean-main">
+                    <div class="cleanup-summary-banner" id="cleanupSummaryBanner">
+                        <div>
+                            <strong id="cleanupSummaryTitle">Ready to analyze your temp and browser cache directories</strong>
+                            <p id="cleanupSummarySub">No files are deleted during Analyze. Locked OS files are always skipped safely.</p>
+                        </div>
+                        <div class="banner-stats">
+                            <div class="banner-stat">
+                                <span class="bs-val" id="bannerReclaimable">--</span>
+                                <span class="bs-lbl">Reclaimable</span>
+                            </div>
+                            <div class="banner-stat">
+                                <span class="bs-val" id="bannerFiles">--</span>
+                                <span class="bs-lbl">Eligible Files</span>
+                            </div>
+                            <div class="banner-stat">
+                                <span class="bs-val" id="bannerSkipped">--</span>
+                                <span class="bs-lbl">Locked / Skipped</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="cc-clean-action-bar">
+                        <button type="button" class="btn btn-primary" id="scanCleanupBtn">Analyze</button>
+                        <button type="button" class="btn btn-danger" id="executeCleanupBtn">Run Cleaner</button>
+                    </div>
+
+                    <div class="targets-grid" id="cleanupTargetsGrid">
+                        <div class="empty-muted">Loading cleanup targets...</div>
+                    </div>
+
+                    <div class="card table-card">
+                        <div class="card-header">
+                            <div>
+                                <h3 class="section-title">Largest Reclaimable Files Preview</h3>
+                                <p class="section-sub">Top temporary &amp; cache files detected during your most recent analysis</p>
+                            </div>
+                        </div>
+                        <div class="table-wrap">
+                            <table class="data-table">
+                                <thead>
+                                <tr>
+                                    <th>Category</th>
+                                    <th>File Name</th>
+                                    <th>Path</th>
+                                    <th class="num">Age</th>
+                                    <th class="num">Size</th>
+                                </tr>
+                                </thead>
+                                <tbody id="largestFilesBody">
+                                <tr><td colspan="5" class="empty-cell">Click "Analyze" to inspect reclaimable files.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- VIEW 3: PERFORMANCE OPTIMIZER -->
+        <section class="tab-panel" id="tab-performance" role="tabpanel">
+            <div class="action-cards-grid">
+                <article class="card action-card">
+                    <div class="action-icon icon-cyan">DNS</div>
+                    <h3>Flush DNS Resolver Cache</h3>
+                    <p>Clears stale DNS entries to resolve sluggish page lookups and network hiccups immediately.</p>
+                    <div class="action-hint hidden" id="dnsElevationHint"></div>
+                    <button type="button" class="btn btn-primary" id="flushDnsBtn">Flush DNS Now</button>
+                </article>
+
+                <article class="card action-card">
+                    <div class="action-icon icon-emerald">RAM</div>
+                    <h3>Trim Idle Process Memory</h3>
+                    <p>Safely releases excess working-set memory from idle user applications while protecting OS processes.</p>
+                    <button type="button" class="btn btn-primary" id="trimMemoryBtn">Optimize Memory</button>
+                </article>
+
+                <article class="card action-card">
+                    <div class="action-icon icon-amber">PWR</div>
+                    <h3>System Power Plan</h3>
+                    <p>Switch active Windows power scheme between performance and battery-conscious profiles.</p>
+                    <div class="power-plan-row">
+                        <select id="powerPlanSelect" class="select-input"></select>
+                        <button type="button" class="btn btn-secondary" id="applyPowerPlanBtn">Apply</button>
+                    </div>
+                </article>
+            </div>
+
+            <div class="card table-card">
                 <div class="card-header table-controls-header">
                     <div>
-                        <h2 class="section-title">Optimization Audit Log</h2>
-                        <p class="section-sub">Persisted history of scans, cleanups, DNS flushes, and Turbo Boost runs</p>
+                        <h3 class="section-title">Top Resource-Consuming Processes</h3>
+                        <p class="section-sub">Monitor heavy background apps; critical kernel &amp; OS processes are protected</p>
                     </div>
-                    <button type="button" class="btn btn-secondary" id="clearHistoryBtn">Clear Log</button>
+                    <div class="toolbar-right">
+                        <input type="search" id="processSearchInput" class="text-input" placeholder="Filter by name or PID...">
+                        <select id="processSortSelect" class="select-input">
+                            <option value="memory" selected>Sort by RAM Usage</option>
+                            <option value="cpu">Sort by CPU Time</option>
+                        </select>
+                        <button type="button" class="btn btn-secondary" id="refreshProcessesBtn">Reload Processes</button>
+                    </div>
                 </div>
                 <div class="table-wrap">
                     <table class="data-table">
                         <thead>
                         <tr>
-                            <th>Time</th>
-                            <th>Operation</th>
-                            <th>Status</th>
-                            <th>Summary</th>
-                            <th class="num">Disk Freed</th>
-                            <th class="num">RAM Freed</th>
+                            <th class="num">PID</th>
+                            <th>Process Name</th>
+                            <th class="num">Memory (MB)</th>
+                            <th class="num">CPU (s)</th>
+                            <th>Protection</th>
+                            <th class="num">Action</th>
                         </tr>
                         </thead>
-                        <tbody id="historyTableBody">
-                        <tr><td colspan="6" class="empty-cell">No operations recorded yet.</td></tr>
+                        <tbody id="processesTableBody">
+                        <tr><td colspan="6" class="empty-cell">Open this view or click Reload Processes to inspect active apps.</td></tr>
                         </tbody>
                     </table>
                 </div>
-            </article>
-        </div>
-    </section>
+            </div>
+        </section>
+
+        <!-- VIEW 4: STARTUP ANALYZER -->
+        <section class="tab-panel" id="tab-startup" role="tabpanel">
+            <div class="lifetime-grid startup-summary-grid">
+                <article class="card stat-card">
+                    <span class="card-label">Total Startup Items</span>
+                    <span class="stat-big cyan-text" id="startupTotalStat">--</span>
+                </article>
+                <article class="card stat-card">
+                    <span class="card-label">High Impact Apps</span>
+                    <span class="stat-big amber-text" id="startupHighStat">--</span>
+                </article>
+                <article class="card stat-card">
+                    <span class="card-label">Medium / Low Impact</span>
+                    <span class="stat-big emerald-text" id="startupOtherStat">--</span>
+                </article>
+            </div>
+
+            <div class="card table-card">
+                <div class="card-header table-controls-header">
+                    <div>
+                        <h3 class="section-title">Startup Programs</h3>
+                        <p class="section-sub">Applications configured to launch automatically at sign-in and impact boot time</p>
+                    </div>
+                    <div class="toolbar-right">
+                        <input type="search" id="startupSearchInput" class="text-input" placeholder="Filter startup apps...">
+                        <button type="button" class="btn btn-secondary" id="refreshStartupBtn">Rescan Startup Apps</button>
+                    </div>
+                </div>
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead>
+                        <tr>
+                            <th>Application</th>
+                            <th>Impact</th>
+                            <th>Location</th>
+                            <th>Command</th>
+                            <th>Recommendation</th>
+                        </tr>
+                        </thead>
+                        <tbody id="startupTableBody">
+                        <tr><td colspan="5" class="empty-cell">Loading startup applications...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- VIEW 5: DISK ANALYZER (NEW) -->
+        <section class="tab-panel" id="tab-analyzer" role="tabpanel">
+            <div class="panel-toolbar">
+                <div class="toolbar-left">
+                    <div class="control-group">
+                        <label for="analyzerScopeSelect">Folder to Analyze (Read-Only)</label>
+                        <select id="analyzerScopeSelect" class="select-input">
+                            <option value="DOWNLOADS" selected>Downloads</option>
+                            <option value="DOCUMENTS">Documents</option>
+                            <option value="DESKTOP">Desktop</option>
+                            <option value="PICTURES">Pictures</option>
+                            <option value="VIDEOS">Videos</option>
+                            <option value="TEMP">Temp Folder</option>
+                            <option value="USER_PROFILE">User Home (Top 6 levels)</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="toolbar-right">
+                    <button type="button" class="btn btn-primary" id="runAnalyzerBtn">Analyze Folder</button>
+                </div>
+            </div>
+
+            <div class="cleanup-summary-banner" id="analyzerSummaryBanner">
+                <div>
+                    <strong id="analyzerSummaryTitle">Choose a folder to break down storage usage by category</strong>
+                    <p id="analyzerSummarySub">Disk Analyzer is strictly read-only — it skips symlinks and never modifies your files.</p>
+                </div>
+                <div class="banner-stats">
+                    <div class="banner-stat">
+                        <span class="bs-val" id="analyzerTotalSize">--</span>
+                        <span class="bs-lbl">Total Size</span>
+                    </div>
+                    <div class="banner-stat">
+                        <span class="bs-val" id="analyzerTotalFiles">--</span>
+                        <span class="bs-lbl">Files</span>
+                    </div>
+                    <div class="banner-stat">
+                        <span class="bs-val" id="analyzerDuration">--</span>
+                        <span class="bs-lbl">Duration</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card analyzer-bars-card">
+                <div class="card-header">
+                    <div>
+                        <h3 class="section-title">Storage Distribution by File Type</h3>
+                        <p class="section-sub" id="analyzerScannedPath">Run an analysis to view category totals</p>
+                    </div>
+                </div>
+                <div class="analyzer-bars" id="analyzerCategoriesList">
+                    <div class="empty-muted">No analysis run yet. Select a folder and click Analyze Folder.</div>
+                </div>
+            </div>
+
+            <div class="card table-card">
+                <div class="card-header">
+                    <div>
+                        <h3 class="section-title">Top 25 Largest Files</h3>
+                        <p class="section-sub">Largest regular files found inside the selected scope</p>
+                    </div>
+                </div>
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead>
+                        <tr>
+                            <th>Category</th>
+                            <th>File Name</th>
+                            <th>Path</th>
+                            <th class="num">Age</th>
+                            <th class="num">Size</th>
+                        </tr>
+                        </thead>
+                        <tbody id="analyzerFilesBody">
+                        <tr><td colspan="5" class="empty-cell">Click "Analyze Folder" to inspect large files.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- VIEW 6: DUPLICATE FINDER (NEW) -->
+        <section class="tab-panel" id="tab-duplicates" role="tabpanel">
+            <div class="panel-toolbar">
+                <div class="toolbar-left">
+                    <div class="control-group">
+                        <label for="dupScopeSelect">Folder Scope</label>
+                        <select id="dupScopeSelect" class="select-input">
+                            <option value="DOWNLOADS" selected>Downloads</option>
+                            <option value="DOCUMENTS">Documents</option>
+                            <option value="DESKTOP">Desktop</option>
+                            <option value="PICTURES">Pictures</option>
+                            <option value="VIDEOS">Videos</option>
+                            <option value="TEMP">Temp Folder</option>
+                        </select>
+                    </div>
+                    <div class="control-group">
+                        <label for="dupMinSizeSelect">Minimum File Size</label>
+                        <select id="dupMinSizeSelect" class="select-input">
+                            <option value="1024">1 KB+</option>
+                            <option value="102400" selected>100 KB+ (Recommended)</option>
+                            <option value="1048576">1 MB+</option>
+                            <option value="10485760">10 MB+</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="toolbar-right">
+                    <button type="button" class="btn btn-secondary" id="dupAutoSelectBtn" disabled>Auto-Select Extras</button>
+                    <button type="button" class="btn btn-primary" id="runDupScanBtn">Find Duplicates</button>
+                    <button type="button" class="btn btn-danger" id="deleteDupsBtn" disabled>Delete Selected (0)</button>
+                </div>
+            </div>
+
+            <div class="cleanup-summary-banner" id="dupSummaryBanner">
+                <div>
+                    <strong id="dupSummaryTitle">Find exact duplicate files using two-phase size + SHA-256 verification</strong>
+                    <p id="dupSummarySub">Safety guarantee: PulseClean always preserves at least 1 copy of every group both in the UI and on the server.</p>
+                </div>
+                <div class="banner-stats">
+                    <div class="banner-stat">
+                        <span class="bs-val" id="dupWastedBytes">--</span>
+                        <span class="bs-lbl">Wasted Space</span>
+                    </div>
+                    <div class="banner-stat">
+                        <span class="bs-val" id="dupGroupsCount">--</span>
+                        <span class="bs-lbl">Groups</span>
+                    </div>
+                    <div class="banner-stat">
+                        <span class="bs-val" id="dupExtraFiles">--</span>
+                        <span class="bs-lbl">Extra Copies</span>
+                    </div>
+                </div>
+            </div>
+
+            <div id="dupGroupsContainer" class="dup-groups-list">
+                <div class="card empty-muted">Select a folder and click "Find Duplicates" to scan for identical files.</div>
+            </div>
+        </section>
+
+        <!-- VIEW 7: OPTIONS & HISTORY -->
+        <section class="tab-panel" id="tab-history" role="tabpanel">
+            <div class="lifetime-grid">
+                <article class="card stat-card">
+                    <span class="card-label">Lifetime Disk Space Reclaimed</span>
+                    <span class="stat-big emerald-text" id="lifetimeReclaimed">--</span>
+                </article>
+                <article class="card stat-card">
+                    <span class="card-label">Total Files Cleaned</span>
+                    <span class="stat-big cyan-text" id="lifetimeFiles">--</span>
+                </article>
+                <article class="card stat-card">
+                    <span class="card-label">Turbo Boost Runs</span>
+                    <span class="stat-big amber-text" id="lifetimeBoosts">--</span>
+                </article>
+            </div>
+
+            <div class="history-layout">
+                <article class="card policy-card">
+                    <div class="card-header">
+                        <div>
+                            <h3 class="section-title">Scheduled Maintenance Policy</h3>
+                            <p class="section-sub">Automatically clean aged temp files on a safe background cadence</p>
+                        </div>
+                    </div>
+                    <form id="automationForm" class="policy-form">
+                        <label class="toggle-chip">
+                            <input type="checkbox" id="policyEnabled">
+                            <span>Enable Automated Background Cleanup</span>
+                        </label>
+
+                        <div class="form-row">
+                            <div class="control-group">
+                                <label for="policyInterval">Run Interval (minutes)</label>
+                                <select id="policyInterval" class="select-input">
+                                    <option value="60">Every 1 hour</option>
+                                    <option value="360">Every 6 hours</option>
+                                    <option value="720">Every 12 hours</option>
+                                    <option value="1440">Every 24 hours</option>
+                                </select>
+                            </div>
+                            <div class="control-group">
+                                <label for="policyMinAge">Minimum File Age</label>
+                                <select id="policyMinAge" class="select-input">
+                                    <option value="24">24 hours</option>
+                                    <option value="72">3 days</option>
+                                    <option value="168">7 days</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="control-group">
+                            <label>Scheduled Cleanup Targets</label>
+                            <div class="policy-targets-box" id="policyTargetsBox"></div>
+                        </div>
+
+                        <label class="toggle-chip">
+                            <input type="checkbox" id="policyFlushDns">
+                            <span>Also flush DNS cache during scheduled runs</span>
+                        </label>
+
+                        <div class="policy-timestamps">
+                            <span>Last Run: <strong id="policyLastRun">Never</strong></span>
+                            <span>Next Run: <strong id="policyNextRun">Disabled</strong></span>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary">Save Schedule Policy</button>
+                    </form>
+                </article>
+
+                <article class="card table-card">
+                    <div class="card-header table-controls-header">
+                        <div>
+                            <h3 class="section-title">Optimization Audit Log</h3>
+                            <p class="section-sub">Persisted history of scans, cleanups, duplicates removed, DNS flushes, and boosts</p>
+                        </div>
+                        <button type="button" class="btn btn-secondary" id="clearHistoryBtn">Clear Log</button>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                            <tr>
+                                <th>Time</th>
+                                <th>Operation</th>
+                                <th>Status</th>
+                                <th>Summary</th>
+                                <th class="num">Disk Freed</th>
+                                <th class="num">RAM Freed</th>
+                            </tr>
+                            </thead>
+                            <tbody id="historyTableBody">
+                            <tr><td colspan="6" class="empty-cell">No operations recorded yet.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </article>
+            </div>
+        </section>
+    </main>
 </div>
 
 <!-- Confirmation / Turbo Boost Modal -->
@@ -618,6 +929,6 @@
     </div>
 </div>
 
-<script src="/js/app.js?v=8"></script>
+<script src="/js/app.js?v=9"></script>
 </body>
 </html>

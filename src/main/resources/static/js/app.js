@@ -1,14 +1,61 @@
 (() => {
+    const VIEW_META = {
+        health: {
+            title: "Health Check",
+            subtitle: "Quickly scan junk files, memory pressure, browser caches, and startup impact"
+        },
+        cleanup: {
+            title: "Custom Clean",
+            subtitle: "Fine-grained category tree for safe temp, cache, diagnostics, and Recycle Bin cleanup"
+        },
+        performance: {
+            title: "Performance Optimizer",
+            subtitle: "Flush DNS cache, trim idle RAM working sets, switch power plans, and manage processes"
+        },
+        startup: {
+            title: "Startup",
+            subtitle: "Inspect auto-start applications affecting login speed and background memory"
+        },
+        analyzer: {
+            title: "Disk Analyzer",
+            subtitle: "Read-only storage breakdown by file type with top 25 largest files"
+        },
+        duplicates: {
+            title: "Duplicate Finder",
+            subtitle: "Two-phase size + SHA-256 duplicate scanner that always keeps one safe copy"
+        },
+        history: {
+            title: "Options & History",
+            subtitle: "Lifetime cleanup savings, scheduled maintenance policy, and persisted audit log"
+        }
+    };
+
+    const CATEGORY_ORDER = ["SYSTEM_TEMP", "BROWSER_CACHE", "DIAGNOSTICS", "DEV_CACHE", "RECYCLE_BIN"];
+    const CATEGORY_LABELS = {
+        SYSTEM_TEMP: "System Temp",
+        BROWSER_CACHE: "Browser Caches",
+        DIAGNOSTICS: "Crash & Error Logs",
+        DEV_CACHE: "Developer Tool Temp",
+        RECYCLE_BIN: "Recycle Bin"
+    };
+
     const state = {
+        activeTab: "health",
         targets: [],
         selectedTargetIds: new Set(),
+        collapsedCategories: new Set(),
         lastReport: null,
         processes: [],
+        startupApps: [],
         powerPlans: [],
+        lastAnalysis: null,
+        lastDupReport: null,
+        selectedDupPaths: new Set(),
         cpuHistory: [],
         ramHistory: [],
         telemetryTimer: null,
         elevated: false,
+        lastTelemetry: null,
         displayed: {
             health: 0,
             cpu: 0,
@@ -52,19 +99,17 @@
         const portal = $("cloudPortal");
         if (portal) portal.setAttribute("aria-hidden", "false");
 
-        // Bind copy-to-clipboard buttons
         document.querySelectorAll(".copy-cmd-btn").forEach((btn) => {
             btn.addEventListener("click", async () => {
                 try {
                     await navigator.clipboard.writeText(btn.dataset.copy || "");
                     showToast("Setup command copied to clipboard.", "success");
                 } catch {
-                    showToast("Could not access clipboard — copy manually from README.", "info");
+                    showToast("Could not access clipboard — copy manually.", "info");
                 }
             });
         });
 
-        // Detect visitor OS from browser APIs (never reads Render server specs)
         let platformLabel = navigator.platform || "Desktop";
         let archLabel = "64-bit browser";
         const ua = navigator.userAgent || "";
@@ -74,7 +119,12 @@
             try {
                 const hints = await navigator.userAgentData.getHighEntropyValues(["platform", "platformVersion", "architecture", "bitness"]);
                 if (hints.platform) {
-                    platformLabel = hints.platform + (hints.platformVersion ? ` ${hints.platformVersion}` : "");
+                    if (hints.platform.toLowerCase() === "windows" && hints.platformVersion) {
+                        const major = parseInt(String(hints.platformVersion).split(".")[0], 10);
+                        platformLabel = !Number.isNaN(major) && major >= 13 ? "Windows 11" : `Windows ${hints.platformVersion}`;
+                    } else {
+                        platformLabel = hints.platform + (hints.platformVersion ? ` ${hints.platformVersion}` : "");
+                    }
                 }
                 if (hints.architecture) {
                     archLabel = `${hints.architecture}${hints.bitness ? ` (${hints.bitness}-bit)` : ""}`;
@@ -109,12 +159,10 @@
             $(cardMap[osKey][1])?.classList.remove("hidden");
         }
 
-        // Logical CPU cores
         $("portalCoresVal").textContent = navigator.hardwareConcurrency
             ? `${navigator.hardwareConcurrency} cores`
             : "Unavailable";
 
-        // Approximate RAM (Chromium exposes rounded GB via Device Memory API)
         if (navigator.deviceMemory) {
             $("portalRamVal").textContent = `~${navigator.deviceMemory} GB`;
             $("portalRamSub").textContent = "Browser-capped estimate (Device Memory API)";
@@ -123,7 +171,6 @@
             $("portalRamSub").textContent = "Firefox/Safari restrict RAM exposure";
         }
 
-        // Display & Network
         $("portalScreenVal").textContent = `${window.screen.width} × ${window.screen.height}`;
         const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
         const netLabel = navigator.onLine
@@ -131,7 +178,6 @@
             : "Offline";
         $("portalNetVal").textContent = netLabel;
 
-        // Battery Status API (supported in Chromium browsers)
         if (typeof navigator.getBattery === "function") {
             try {
                 const bat = await navigator.getBattery();
@@ -163,13 +209,13 @@
             return;
         }
         bindEvents();
-        positionTabGlider(true);
+        positionNavRail(true);
         initDashboard();
     });
 
     window.addEventListener("resize", () => {
         if (!document.body.classList.contains("mobile-blocked") && !document.body.classList.contains("portal-active")) {
-            positionTabGlider(true);
+            positionNavRail(true);
         }
     });
 
@@ -180,8 +226,12 @@
     });
 
     function bindEvents() {
-        document.querySelectorAll(".tab-btn").forEach((btn) => {
+        document.querySelectorAll(".cc-nav-item").forEach((btn) => {
             btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+        });
+
+        document.querySelectorAll("[data-goto-tab]").forEach((el) => {
+            el.addEventListener("click", () => switchTab(el.dataset.gotoTab));
         });
 
         $("autoRefreshToggle").addEventListener("change", (e) => {
@@ -203,9 +253,9 @@
                 icon.classList.add("is-spinning");
             }
             loadTelemetry();
-            if (isTabActive("performance")) loadProcesses();
-            if (isTabActive("startup")) loadStartupApps();
-            if (isTabActive("history")) {
+            if (state.activeTab === "performance") loadProcesses();
+            if (state.activeTab === "startup") loadStartupApps();
+            if (state.activeTab === "history") {
                 loadHistory();
                 loadAutomationPolicy();
             }
@@ -213,18 +263,39 @@
 
         $("openTurboModalBtn").addEventListener("click", openTurboBoostModal);
         $("quickTrimRamBtn").addEventListener("click", runTrimMemory);
+
+        // Health Check actions
+        $("hcScanBtn").addEventListener("click", runHealthCheckScan);
+        $("hcFixBtn").addEventListener("click", runMakeItBetter);
+
+        // Custom Clean actions
         $("selectSafeDefaultsBtn").addEventListener("click", selectDefaultTargets);
+        $("selectAllTargetsBtn").addEventListener("click", selectAllTargets);
+        $("clearAllTargetsBtn").addEventListener("click", clearAllTargets);
         $("scanCleanupBtn").addEventListener("click", runCleanupScan);
         $("executeCleanupBtn").addEventListener("click", confirmAndRunCleanup);
 
+        // Performance actions
         $("flushDnsBtn").addEventListener("click", () => runFlushDns(false));
         $("trimMemoryBtn").addEventListener("click", runTrimMemory);
         $("applyPowerPlanBtn").addEventListener("click", applyPowerPlan);
-
         $("processSearchInput").addEventListener("input", renderProcessTable);
         $("processSortSelect").addEventListener("change", loadProcesses);
         $("refreshProcessesBtn").addEventListener("click", loadProcesses);
+
+        // Startup actions
+        $("startupSearchInput").addEventListener("input", renderStartupTable);
         $("refreshStartupBtn").addEventListener("click", loadStartupApps);
+
+        // Disk Analyzer actions
+        $("runAnalyzerBtn").addEventListener("click", runDiskAnalysis);
+
+        // Duplicate Finder actions
+        $("runDupScanBtn").addEventListener("click", runDuplicateScan);
+        $("dupAutoSelectBtn").addEventListener("click", autoSelectDuplicateExtras);
+        $("deleteDupsBtn").addEventListener("click", confirmDeleteDuplicates);
+
+        // History & Options actions
         $("clearHistoryBtn").addEventListener("click", clearHistoryLog);
         $("automationForm").addEventListener("submit", saveAutomationPolicy);
 
@@ -243,33 +314,37 @@
             loadHistory(),
             loadAutomationPolicy()
         ]);
-        positionTabGlider(true);
+        positionNavRail(true);
         startTelemetryLoop();
     }
 
-    function positionTabGlider(instant = false) {
-        const glider = $("tabGlider");
-        const activeBtn = document.querySelector(".tab-btn.active");
-        if (!glider || !activeBtn) return;
+    function positionNavRail(instant = false) {
+        const rail = $("navRail");
+        const activeBtn = document.querySelector(".cc-nav-item.active");
+        if (!rail || !activeBtn) return;
 
-        if (instant) glider.style.transition = "none";
-        glider.style.width = `${activeBtn.offsetWidth}px`;
-        glider.style.height = `${activeBtn.offsetHeight}px`;
-        glider.style.transform = `translate3d(${activeBtn.offsetLeft}px, ${activeBtn.offsetTop}px, 0)`;
-        glider.style.opacity = "1";
+        if (instant) rail.style.transition = "none";
+        rail.style.height = `${activeBtn.offsetHeight}px`;
+        rail.style.transform = `translate3d(0, ${activeBtn.offsetTop}px, 0)`;
+        rail.style.opacity = "1";
         if (instant) {
-            void glider.offsetWidth;
-            glider.style.transition = "";
+            void rail.offsetWidth;
+            rail.style.transition = "";
         }
     }
 
     function switchTab(tabName) {
-        document.querySelectorAll(".tab-btn").forEach((b) => {
+        state.activeTab = tabName;
+        const meta = VIEW_META[tabName] || VIEW_META.health;
+        $("viewTitle").textContent = meta.title;
+        $("viewSubtitle").textContent = meta.subtitle;
+
+        document.querySelectorAll(".cc-nav-item").forEach((b) => {
             const active = b.dataset.tab === tabName;
             b.classList.toggle("active", active);
             b.setAttribute("aria-selected", String(active));
         });
-        positionTabGlider(false);
+        positionNavRail(false);
 
         document.querySelectorAll(".tab-panel").forEach((panel) => {
             const isTarget = panel.id === `tab-${tabName}`;
@@ -291,11 +366,6 @@
             loadHistory();
             loadAutomationPolicy();
         }
-    }
-
-    function isTabActive(tabName) {
-        const panel = $(`tab-${tabName}`);
-        return panel && panel.classList.contains("active");
     }
 
     function startTelemetryLoop() {
@@ -327,7 +397,6 @@
         return data;
     }
 
-    // Smooth Numeric Count-Up / Tween Helper
     function animateNumber(key, targetValue, durationMs, formatter) {
         const from = Number(state.displayed[key] ?? 0);
         const to = Number(targetValue ?? 0);
@@ -383,38 +452,47 @@
         }
     }
 
+    // Telemetry
     async function loadTelemetry() {
         try {
             const t = await api("/api/telemetry");
+            state.lastTelemetry = t;
             state.elevated = Boolean(t.elevated);
             $("hostPill").textContent = t.hostName || "Localhost";
             const privPill = $("privilegePill");
             if (state.elevated) {
-                privPill.textContent = "Administrator";
+                privPill.textContent = "Admin";
                 privPill.className = "privilege-pill admin";
-                privPill.title = "Running elevated: direct DNS flush and C:\\Windows\\Temp access enabled.";
+                privPill.title = "Running elevated: direct DNS flush and system temp access enabled.";
                 $("dnsElevationHint").classList.add("hidden");
             } else {
-                privPill.textContent = "Standard Mode";
+                privPill.textContent = "Standard";
                 privPill.className = "privilege-pill standard";
                 privPill.title = "DNS flush prompts Windows UAC; launch via run-as-admin.bat for full system access.";
                 const hint = $("dnsElevationHint");
                 hint.textContent = "Windows 11 requires Administrator UAC approval to flush the DNS cache.";
                 hint.classList.remove("hidden");
             }
-            $("osSubtitle").textContent = `${t.osName} (${t.architecture}) • Active Telemetry`;
+
+            $("sidebarOsTag").textContent = t.osName || "PC Optimizer";
+            $("osSubtitle").textContent = `${t.osName} (${t.architecture})`;
             $("uptimeValue").textContent = t.uptimeFormatted || "--";
             $("powerPlanBadge").textContent = t.activePowerPlan || "--";
             $("batteryValue").textContent = t.batteryPercent != null
                 ? `${t.batteryPercent}% • ${t.batteryStatus}`
                 : (t.batteryStatus || "AC Power");
 
-            // Health ring + animated counter
             const score = Math.max(0, Math.min(100, t.healthScore || 0));
             animateNumber("health", score, 650, (v) => {
                 $("healthScoreValue").textContent = String(Math.round(v));
             });
             $("healthAdvice").textContent = t.healthAdvice || "";
+            if (!state.lastReport) {
+                $("hcHeadline").textContent = score >= 85
+                    ? "Your PC feels healthy"
+                    : (score >= 65 ? "Your PC could use a quick tune-up" : "Your PC needs attention");
+            }
+
             const badge = $("healthStatusBadge");
             badge.textContent = t.healthStatus || "--";
             badge.className = "status-badge" + (score < 65 ? " crit" : (score < 85 ? " warn" : ""));
@@ -433,10 +511,12 @@
             const cpu = Number(t.cpuLoadPercent || 0);
             animateNumber("cpu", cpu, 500, (v) => {
                 $("cpuPercentValue").textContent = `${v.toFixed(1)}%`;
+                $("sidebarCpuVal").textContent = `${v.toFixed(0)}%`;
             });
             $("cpuCoresLabel").textContent = `${t.logicalCores} logical cores`;
             $("cpuArchLabel").textContent = t.architecture || "x64";
             setProgress("cpuProgressBar", cpu, "fill-cyan");
+            setProgress("sidebarCpuBar", cpu, "fill-cyan");
             pushSample(state.cpuHistory, cpu);
             renderSparkline("cpuSparkline", state.cpuHistory, "#06b6d4", "cpuGrad");
 
@@ -444,11 +524,19 @@
             const ram = Number(t.ramUsagePercent || 0);
             animateNumber("ram", ram, 500, (v) => {
                 $("ramPercentValue").textContent = `${v.toFixed(1)}%`;
+                $("sidebarRamVal").textContent = `${v.toFixed(0)}%`;
             });
             $("ramDetailLabel").textContent = `${formatBytes(t.usedRamBytes)} / ${formatBytes(t.totalRamBytes)} used`;
             setProgress("ramProgressBar", ram, "fill-emerald");
+            setProgress("sidebarRamBar", ram, "fill-emerald");
             pushSample(state.ramHistory, ram);
             renderSparkline("ramSparkline", state.ramHistory, "#10b981", "ramGrad");
+
+            // Health Check RAM pillar
+            $("pillarRamValue").textContent = `${ram.toFixed(1)}% RAM used`;
+            const ramBadge = $("pillarRamStatus");
+            ramBadge.textContent = ram >= 85 ? "High" : (ram >= 70 ? "Warm" : "Good");
+            ramBadge.className = "pill-tag " + (ram >= 85 ? "warn" : (ram >= 70 ? "partial" : "ready"));
 
             // Swap & Disks
             const swapUsed = Math.max(0, (t.totalSwapBytes || 0) - (t.freeSwapBytes || 0));
@@ -461,6 +549,7 @@
 
     function setProgress(id, pct, baseClass) {
         const el = $(id);
+        if (!el) return;
         el.style.width = `${Math.max(0, Math.min(100, pct))}%`;
         let tone = baseClass;
         if (pct >= 88) tone = "fill-rose";
@@ -483,7 +572,6 @@
             y: h - 5 - (Math.max(0, Math.min(100, v)) / 100) * (h - 10)
         }));
 
-        // Build smooth quadratic bezier path
         let lineD = `M ${coords[0].x.toFixed(1)},${coords[0].y.toFixed(1)}`;
         for (let i = 1; i < coords.length; i++) {
             const prev = coords[i - 1];
@@ -530,7 +618,118 @@
         }).join("");
     }
 
-    // Cleanup Targets & Scan
+    // Health Check Wizard
+    async function runHealthCheckScan() {
+        const btn = $("hcScanBtn");
+        const hero = $("hcHeroCard");
+        setButtonBusy(btn, true, "Scanning PC...");
+        hero.classList.add("is-scanning");
+        $("hcHeadline").textContent = "Checking your laptop's health...";
+        try {
+            const minAgeHours = Number($("minAgeSelect").value || 24);
+            const [report] = await Promise.all([
+                api("/api/cleanup/scan", {
+                    method: "POST",
+                    body: JSON.stringify({ targetIds: [], minAgeHours })
+                }),
+                loadStartupApps(),
+                loadTelemetry()
+            ]);
+            applyCleanupReport(report, true);
+            const totalJunk = Number(report.totalReclaimableBytes || 0);
+            $("hcHeadline").textContent = totalJunk > 0
+                ? `${formatBytes(totalJunk)} of junk & cache ready to clean`
+                : "Your PC looks spotless!";
+            showToast(`Health Check complete: ${formatBytes(totalJunk)} reclaimable across ${report.totalEligibleFiles} files.`, "info");
+            loadHistory();
+        } catch (err) {
+            showToast(err.message, "error");
+        } finally {
+            hero.classList.remove("is-scanning");
+            setButtonBusy(btn, false, "", `<svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><span>Scan Health</span>`);
+        }
+    }
+
+    async function runMakeItBetter() {
+        const targetIds = Array.from(state.selectedTargetIds);
+        if (!targetIds.length) {
+            selectDefaultTargets();
+        }
+        const safeIds = Array.from(state.selectedTargetIds);
+        const btn = $("hcFixBtn");
+        const hero = $("hcHeroCard");
+        setButtonBusy(btn, true, "Making It Better...");
+        hero.classList.add("is-scanning");
+        try {
+            const payload = {
+                cleanupTargetIds: safeIds,
+                minAgeHours: Number($("minAgeSelect").value || 24),
+                cleanTemp: true,
+                flushDns: true,
+                elevateDns: false,
+                trimMemory: true,
+                powerPlanGuid: null
+            };
+            const report = await api("/api/performance/boost", {
+                method: "POST",
+                body: JSON.stringify(payload)
+            });
+            triggerHealthFlash();
+            const freedBytes = Number(report.diskReclaimedBytes || 0);
+            const deletedFiles = Number(report.filesDeleted || 0);
+            $("hcHeadline").textContent = freedBytes > 0
+                ? `Cleaned ${formatBytes(freedBytes)} — your PC feels healthier!`
+                : "Your PC feels healthier!";
+            $("pillarJunkValue").textContent = deletedFiles > 0 ? `${formatBytes(freedBytes)} freed` : "Clean";
+            $("pillarJunkStatus").textContent = "Optimized";
+            $("pillarJunkStatus").className = "pill-tag ready";
+            $("pillarBrowserStatus").textContent = "Optimized";
+            $("pillarBrowserStatus").className = "pill-tag ready";
+            $("reclaimableBadge").textContent = formatBytes(freedBytes);
+            pulseBadge($("reclaimableBadge"));
+            showToast(report.summary, report.overallSuccess ? "success" : "info");
+            await Promise.all([loadTelemetry(), loadHistory(), loadPowerPlans()]);
+        } catch (err) {
+            showToast(err.message, "error");
+        } finally {
+            hero.classList.remove("is-scanning");
+            setButtonBusy(btn, false, "", `<span class="pulse-dot"></span><span>Make It Better</span>`);
+        }
+    }
+
+    function updateHealthPillarsFromReport(report, fromScan) {
+        if (!report || !report.targets) return;
+        const targetMap = new Map(state.targets.map((t) => [t.id, t]));
+        let junkBytes = 0, junkFiles = 0;
+        let browserBytes = 0, browserFiles = 0;
+
+        report.targets.forEach((r) => {
+            const info = targetMap.get(r.targetId);
+            const bytes = fromScan || report.dryRun ? (r.reclaimableBytes || 0) : (r.reclaimedBytes || 0);
+            const files = fromScan || report.dryRun ? (r.eligibleFiles || 0) : (r.deletedFiles || 0);
+            if (info && info.category === "BROWSER_CACHE") {
+                browserBytes += bytes;
+                browserFiles += files;
+            } else {
+                junkBytes += bytes;
+                junkFiles += files;
+            }
+        });
+
+        $("pillarJunkValue").textContent = fromScan
+            ? `${formatBytes(junkBytes)} (${junkFiles} files)`
+            : `${formatBytes(junkBytes)} freed`;
+        $("pillarJunkStatus").textContent = fromScan ? (junkFiles > 0 ? "Needs clean" : "Clean") : "Cleaned";
+        $("pillarJunkStatus").className = "pill-tag " + (fromScan && junkFiles > 0 ? "partial" : "ready");
+
+        $("pillarBrowserValue").textContent = fromScan
+            ? `${formatBytes(browserBytes)} (${browserFiles} files)`
+            : `${formatBytes(browserBytes)} freed`;
+        $("pillarBrowserStatus").textContent = fromScan ? (browserFiles > 0 ? "Needs clean" : "Clean") : "Cleaned";
+        $("pillarBrowserStatus").className = "pill-tag " + (fromScan && browserFiles > 0 ? "partial" : "ready");
+    }
+
+    // Custom Clean Category Tree & Target Cards
     async function loadCleanupTargets() {
         try {
             state.targets = await api("/api/cleanup/targets");
@@ -539,7 +738,7 @@
                     if (t.selectedByDefault) state.selectedTargetIds.add(t.id);
                 });
             }
-            renderCleanupTargets(null);
+            renderCleanupTargets(state.lastReport);
         } catch (err) {
             showToast(err.message, "error");
         }
@@ -554,7 +753,109 @@
         showToast("Selected recommended safe temp and browser cache targets.", "info");
     }
 
+    function selectAllTargets() {
+        state.targets.forEach((t) => state.selectedTargetIds.add(t.id));
+        renderCleanupTargets(state.lastReport);
+    }
+
+    function clearAllTargets() {
+        state.selectedTargetIds.clear();
+        renderCleanupTargets(state.lastReport);
+    }
+
+    function renderCleanupTree(report) {
+        const container = $("cleanupCategoryTree");
+        if (!container) return;
+
+        const resultMap = new Map();
+        if (report && report.targets) {
+            report.targets.forEach((r) => resultMap.set(r.targetId, r));
+        }
+
+        const groups = new Map();
+        CATEGORY_ORDER.forEach((cat) => groups.set(cat, []));
+        state.targets.forEach((t) => {
+            if (!groups.has(t.category)) groups.set(t.category, []);
+            groups.get(t.category).push(t);
+        });
+
+        let html = "";
+        groups.forEach((items, cat) => {
+            if (!items.length) return;
+            const collapsed = state.collapsedCategories.has(cat);
+            const selectedCount = items.filter((i) => state.selectedTargetIds.has(i.id)).length;
+            const groupBytes = items.reduce((acc, item) => {
+                const res = resultMap.get(item.id);
+                if (!res) return acc;
+                return acc + (report && !report.dryRun && res.reclaimedBytes > 0 ? res.reclaimedBytes : (res.reclaimableBytes || 0));
+            }, 0);
+
+            html += `
+                <div class="tree-group ${collapsed ? "collapsed" : ""}" data-cat="${escapeHtml(cat)}">
+                    <div class="tree-group-header">
+                        <button type="button" class="tree-group-toggle" data-toggle-cat="${escapeHtml(cat)}" aria-label="Toggle ${escapeHtml(CATEGORY_LABELS[cat] || cat)}">▾</button>
+                        <input type="checkbox" class="tree-cat-cb" data-cat="${escapeHtml(cat)}" ${selectedCount === items.length ? "checked" : ""}>
+                        <span class="tree-group-title">${escapeHtml(CATEGORY_LABELS[cat] || cat)}</span>
+                        <span class="tree-group-size">${report ? formatBytes(groupBytes) : `${selectedCount}/${items.length}`}</span>
+                    </div>
+                    <div class="tree-items">
+                        ${items.map((t) => {
+                            const res = resultMap.get(t.id);
+                            const sizeText = res ? formatBytes(report && !report.dryRun && res.reclaimedBytes > 0 ? res.reclaimedBytes : res.reclaimableBytes) : "--";
+                            return `
+                                <label class="tree-item" title="${escapeHtml(t.description)}">
+                                    <span class="tree-item-left">
+                                        <input type="checkbox" class="tree-target-cb" value="${escapeHtml(t.id)}" ${state.selectedTargetIds.has(t.id) ? "checked" : ""}>
+                                        <span class="tree-item-name">${escapeHtml(t.name)}</span>
+                                    </span>
+                                    <span class="tree-item-size">${escapeHtml(sizeText)}</span>
+                                </label>
+                            `;
+                        }).join("")}
+                    </div>
+                </div>
+            `;
+        });
+
+        container.innerHTML = html;
+
+        // Set indeterminate tri-state checkboxes on parent categories
+        container.querySelectorAll(".tree-cat-cb").forEach((cb) => {
+            const cat = cb.dataset.cat;
+            const items = groups.get(cat) || [];
+            const selectedCount = items.filter((i) => state.selectedTargetIds.has(i.id)).length;
+            cb.indeterminate = selectedCount > 0 && selectedCount < items.length;
+            cb.addEventListener("change", (e) => {
+                e.stopPropagation();
+                items.forEach((i) => {
+                    if (cb.checked) state.selectedTargetIds.add(i.id);
+                    else state.selectedTargetIds.delete(i.id);
+                });
+                renderCleanupTargets(state.lastReport);
+            });
+        });
+
+        container.querySelectorAll(".tree-target-cb").forEach((cb) => {
+            cb.addEventListener("change", () => {
+                if (cb.checked) state.selectedTargetIds.add(cb.value);
+                else state.selectedTargetIds.delete(cb.value);
+                renderCleanupTargets(state.lastReport);
+            });
+        });
+
+        container.querySelectorAll("[data-toggle-cat]").forEach((btn) => {
+            btn.addEventListener("click", (e) => {
+                e.stopPropagation();
+                const cat = btn.dataset.toggleCat;
+                if (state.collapsedCategories.has(cat)) state.collapsedCategories.delete(cat);
+                else state.collapsedCategories.add(cat);
+                btn.closest(".tree-group")?.classList.toggle("collapsed");
+            });
+        });
+    }
+
     function renderCleanupTargets(report) {
+        renderCleanupTree(report);
         const grid = $("cleanupTargetsGrid");
         const resultMap = new Map();
         if (report && report.targets) {
@@ -566,7 +867,7 @@
             const checked = state.selectedTargetIds.has(t.id);
             const pathLabel = (t.resolvedPaths && t.resolvedPaths.length) ? t.resolvedPaths.join(" | ") : "";
             let statusBadge = `<span class="pill-tag">Not scanned</span>`;
-            let sizeInfo = t.requiresConfirmation ? "Requires explicit opt-in" : "Ready to scan";
+            let sizeInfo = t.requiresConfirmation ? "Requires explicit opt-in" : "Ready to analyze";
 
             if (res) {
                 const pillCls = res.status === "READY" || res.status === "EMPTY"
@@ -576,14 +877,14 @@
                 sizeInfo = `${formatBytes(res.reclaimableBytes)} (${res.eligibleFiles} files)`;
             }
 
-            const delay = Math.min(idx * 42, 320);
+            const delay = Math.min(idx * 36, 260);
             return `
                 <article class="target-card ${checked ? "selected" : ""}" style="animation-delay:${delay}ms">
                     <div class="target-top">
                         <label class="target-check-label">
                             <input type="checkbox" class="cleanup-target-cb" value="${escapeHtml(t.id)}" ${checked ? "checked" : ""}>
                             <div>
-                                <div class="target-cat">${escapeHtml(t.category)}</div>
+                                <div class="target-cat">${escapeHtml(CATEGORY_LABELS[t.category] || t.category)}</div>
                                 <div class="target-title">${escapeHtml(t.name)}</div>
                             </div>
                         </label>
@@ -603,10 +904,9 @@
             cb.addEventListener("change", (e) => {
                 if (e.target.checked) state.selectedTargetIds.add(e.target.value);
                 else state.selectedTargetIds.delete(e.target.value);
-                e.target.closest(".target-card").classList.toggle("selected", e.target.checked);
+                renderCleanupTargets(state.lastReport);
             });
         });
-        positionTabGlider(true);
     }
 
     function renderSkeletonRows(tbodyId, cols, count = 4) {
@@ -620,9 +920,9 @@
     async function runCleanupScan() {
         const btn = $("scanCleanupBtn");
         const banner = $("cleanupSummaryBanner");
-        setButtonBusy(btn, true, "Scanning...");
+        setButtonBusy(btn, true, "Analyzing...");
         banner.classList.add("is-scanning");
-        $("cleanupSummaryTitle").textContent = "Scanning temporary files and browser caches...";
+        $("cleanupSummaryTitle").textContent = "Analyzing temporary files and browser caches...";
         renderSkeletonRows("largestFilesBody", 5, 5);
         try {
             const minAgeHours = Number($("minAgeSelect").value || 24);
@@ -638,7 +938,7 @@
             renderLargestFiles(state.lastReport?.largestFiles || []);
         } finally {
             banner.classList.remove("is-scanning");
-            setButtonBusy(btn, false, "", "Scan Junk Files");
+            setButtonBusy(btn, false, "", "Analyze");
         }
     }
 
@@ -658,14 +958,14 @@
         }
 
         openModal(
-            "Confirm Temp & Cache Cleanup",
+            "Confirm Custom Clean",
             `<p>PulseClean will safely remove eligible files (${minAgeHours === 0 ? "all unlocked ages" : `older than ${minAgeHours}h`}) across <strong>${targetIds.length}</strong> selected target(s).</p>
-             ${includesRecycleBin ? `<p style="color: var(--amber);"><strong>Warning:</strong> Windows Recycle Bin is selected and will be permanently emptied.</p>` : ""}
+             ${includesRecycleBin ? `<p style="color: var(--amber);"><strong>Warning:</strong> Recycle Bin / Trash is selected and will be permanently emptied.</p>` : ""}
              <p>Locked or in-use files are automatically skipped without disrupting active apps.</p>`,
             [
                 { label: "Cancel", cls: "btn-secondary", onClick: closeModal },
                 {
-                    label: "Clean Now",
+                    label: "Run Cleaner",
                     cls: "btn-danger",
                     onClick: () => {
                         closeModal();
@@ -694,7 +994,7 @@
             showToast(err.message, "error");
         } finally {
             banner.classList.remove("is-scanning");
-            setButtonBusy(btn, false, "", "Clean Selected");
+            setButtonBusy(btn, false, "", "Run Cleaner");
         }
     }
 
@@ -710,6 +1010,7 @@
         $("reclaimableBadge").textContent = formatBytes(bytesVal);
         pulseBadge($("reclaimableBadge"));
 
+        updateHealthPillarsFromReport(report, fromScan);
         renderCleanupTargets(report);
         renderLargestFiles(report.largestFiles || []);
     }
@@ -884,29 +1185,307 @@
     // Startup Analyzer
     async function loadStartupApps() {
         try {
-            const apps = await api("/api/performance/startup");
-            $("startupCountBadge").textContent = String(apps.length);
+            state.startupApps = await api("/api/performance/startup");
+            const highCount = state.startupApps.filter((a) => a.impactLevel === "HIGH").length;
+            const otherCount = state.startupApps.length - highCount;
+
+            $("startupCountBadge").textContent = String(state.startupApps.length);
             pulseBadge($("startupCountBadge"));
-            const tbody = $("startupTableBody");
-            if (!apps.length) {
-                tbody.innerHTML = `<tr><td colspan="5" class="empty-cell">No startup entries detected.</td></tr>`;
-                return;
-            }
-            tbody.innerHTML = apps.map((a, idx) => {
-                const badgeCls = a.impactLevel === "HIGH" ? "warn" : (a.impactLevel === "MEDIUM" ? "partial" : "ready");
-                return `
-                    <tr class="row-enter" style="animation-delay:${Math.min(idx * 24, 260)}ms">
-                        <td><strong>${escapeHtml(a.name)}</strong></td>
-                        <td><span class="pill-tag ${badgeCls}">${escapeHtml(a.impactLevel)}</span></td>
-                        <td class="mono-cell">${escapeHtml(a.location)}</td>
-                        <td class="mono-cell" title="${escapeHtml(a.command)}">${escapeHtml(a.command)}</td>
-                        <td>${escapeHtml(a.recommendation)}</td>
-                    </tr>
-                `;
-            }).join("");
-            positionTabGlider(true);
+            $("startupTotalStat").textContent = String(state.startupApps.length);
+            $("startupHighStat").textContent = String(highCount);
+            $("startupOtherStat").textContent = String(otherCount);
+
+            $("pillarStartupValue").textContent = `${state.startupApps.length} apps (${highCount} high)`;
+            const sBadge = $("pillarStartupStatus");
+            sBadge.textContent = highCount > 2 ? "Review" : (highCount > 0 ? "Moderate" : "Good");
+            sBadge.className = "pill-tag " + (highCount > 2 ? "warn" : (highCount > 0 ? "partial" : "ready"));
+
+            renderStartupTable();
         } catch (err) {
             console.error("Startup error:", err);
+        }
+    }
+
+    function renderStartupTable() {
+        const tbody = $("startupTableBody");
+        const query = ($("startupSearchInput")?.value || "").trim().toLowerCase();
+        const filtered = state.startupApps.filter((a) =>
+            !query || (a.name || "").toLowerCase().includes(query) || (a.command || "").toLowerCase().includes(query)
+        );
+        if (!filtered.length) {
+            tbody.innerHTML = `<tr><td colspan="5" class="empty-cell">No matching startup entries detected.</td></tr>`;
+            return;
+        }
+        tbody.innerHTML = filtered.map((a, idx) => {
+            const badgeCls = a.impactLevel === "HIGH" ? "warn" : (a.impactLevel === "MEDIUM" ? "partial" : "ready");
+            return `
+                <tr class="row-enter" style="animation-delay:${Math.min(idx * 24, 260)}ms">
+                    <td><strong>${escapeHtml(a.name)}</strong></td>
+                    <td><span class="pill-tag ${badgeCls}">${escapeHtml(a.impactLevel)}</span></td>
+                    <td class="mono-cell">${escapeHtml(a.location)}</td>
+                    <td class="mono-cell" title="${escapeHtml(a.command)}">${escapeHtml(a.command)}</td>
+                    <td>${escapeHtml(a.recommendation)}</td>
+                </tr>
+            `;
+        }).join("");
+    }
+
+    // Disk Analyzer
+    async function runDiskAnalysis() {
+        const scope = $("analyzerScopeSelect").value || "DOWNLOADS";
+        const btn = $("runAnalyzerBtn");
+        const banner = $("analyzerSummaryBanner");
+        setButtonBusy(btn, true, "Analyzing...");
+        banner.classList.add("is-scanning");
+        renderSkeletonRows("analyzerFilesBody", 5, 5);
+        try {
+            const report = await api(`/api/tools/disk-analyzer?scope=${encodeURIComponent(scope)}`);
+            state.lastAnalysis = report;
+            $("analyzerSummaryTitle").textContent = report.truncated
+                ? `Analyzed first ${report.totalFiles.toLocaleString()} files in ${scope} (cap reached)`
+                : `Analysis complete for ${scope}`;
+            $("analyzerSummarySub").textContent = `Scanned ${report.scannedPath} in ${report.durationMs} ms (read-only)`;
+            $("analyzerScannedPath").textContent = report.scannedPath;
+            $("analyzerTotalSize").textContent = formatBytes(report.totalBytes);
+            $("analyzerTotalFiles").textContent = report.totalFiles.toLocaleString();
+            $("analyzerDuration").textContent = `${report.durationMs} ms`;
+            renderAnalyzerCategories(report.categories || []);
+            renderAnalyzerFiles(report.largestFiles || []);
+            showToast(`Disk Analyzer found ${formatBytes(report.totalBytes)} across ${report.totalFiles.toLocaleString()} files.`, "info");
+        } catch (err) {
+            showToast(err.message, "error");
+            renderAnalyzerFiles([]);
+        } finally {
+            banner.classList.remove("is-scanning");
+            setButtonBusy(btn, false, "", "Analyze Folder");
+        }
+    }
+
+    function categoryColorClass(name) {
+        const lower = (name || "").toLowerCase();
+        if (lower.includes("video")) return "cat-videos";
+        if (lower.includes("archive")) return "cat-archives";
+        if (lower.includes("image")) return "cat-images";
+        if (lower.includes("document")) return "cat-documents";
+        if (lower.includes("audio")) return "cat-audio";
+        if (lower.includes("temp")) return "cat-temp";
+        return "cat-other";
+    }
+
+    function renderAnalyzerCategories(categories) {
+        const list = $("analyzerCategoriesList");
+        if (!categories.length) {
+            list.innerHTML = `<div class="empty-muted">No readable files found in this scope.</div>`;
+            return;
+        }
+        list.innerHTML = categories.map((c, idx) => `
+            <div class="analyzer-bar-row" style="animation-delay:${Math.min(idx * 40, 280)}ms">
+                <div class="analyzer-bar-top">
+                    <strong>${escapeHtml(c.name)}</strong>
+                    <div class="analyzer-bar-meta">
+                        <span>${c.fileCount.toLocaleString()} files</span>
+                        <span>${Number(c.percent).toFixed(1)}%</span>
+                        <strong>${formatBytes(c.totalBytes)}</strong>
+                    </div>
+                </div>
+                <div class="analyzer-bar-track">
+                    <div class="analyzer-bar-fill ${categoryColorClass(c.name)}" style="width:${Math.max(1.2, Math.min(100, c.percent))}%"></div>
+                </div>
+            </div>
+        `).join("");
+    }
+
+    function renderAnalyzerFiles(files) {
+        const tbody = $("analyzerFilesBody");
+        if (!files.length) {
+            tbody.innerHTML = `<tr><td colspan="5" class="empty-cell">No files found in this scope.</td></tr>`;
+            return;
+        }
+        tbody.innerHTML = files.map((f, idx) => `
+            <tr class="row-enter" style="animation-delay:${Math.min(idx * 20, 260)}ms">
+                <td><span class="pill-tag">${escapeHtml(f.category)}</span></td>
+                <td><strong>${escapeHtml(f.fileName)}</strong></td>
+                <td class="mono-cell" title="${escapeHtml(f.fullPath)}">${escapeHtml(f.fullPath)}</td>
+                <td class="num">${f.ageHours}h</td>
+                <td class="num"><strong>${formatBytes(f.sizeBytes)}</strong></td>
+            </tr>
+        `).join("");
+    }
+
+    // Duplicate Finder
+    async function runDuplicateScan() {
+        const scope = $("dupScopeSelect").value || "DOWNLOADS";
+        const minSizeBytes = Number($("dupMinSizeSelect").value || 102400);
+        const btn = $("runDupScanBtn");
+        const banner = $("dupSummaryBanner");
+        setButtonBusy(btn, true, "Hashing...");
+        banner.classList.add("is-scanning");
+        state.selectedDupPaths.clear();
+        updateDupActionButtons();
+        $("dupGroupsContainer").innerHTML = `<div class="card empty-muted">Scanning sizes &amp; computing SHA-256 digests safely...</div>`;
+
+        try {
+            const report = await api("/api/tools/duplicates/scan", {
+                method: "POST",
+                body: JSON.stringify({ scope, minSizeBytes })
+            });
+            state.lastDupReport = report;
+            $("dupSummaryTitle").textContent = report.duplicateGroupsCount > 0
+                ? `Found ${report.duplicateGroupsCount} duplicate group(s) wasting ${formatBytes(report.wastedBytes)}`
+                : `No duplicate files found in ${scope}`;
+            $("dupSummarySub").textContent = `Scanned ${report.scannedFiles.toLocaleString()} files in ${report.durationMs} ms${report.truncated ? " (scan limit reached)" : ""} • ${report.scannedPath}`;
+            $("dupWastedBytes").textContent = formatBytes(report.wastedBytes);
+            $("dupGroupsCount").textContent = String(report.duplicateGroupsCount);
+            $("dupExtraFiles").textContent = String(report.duplicateFilesCount);
+
+            const badge = $("duplicateCountBadge");
+            badge.textContent = String(report.duplicateFilesCount);
+            badge.classList.toggle("hidden", report.duplicateFilesCount === 0);
+            pulseBadge(badge);
+
+            renderDuplicateGroups();
+            updateDupActionButtons();
+            showToast(`Duplicate Finder scanned ${report.scannedFiles.toLocaleString()} files (${report.duplicateGroupsCount} groups).`, "info");
+        } catch (err) {
+            showToast(err.message, "error");
+            $("dupGroupsContainer").innerHTML = `<div class="card empty-muted">Scan failed: ${escapeHtml(err.message)}</div>`;
+        } finally {
+            banner.classList.remove("is-scanning");
+            setButtonBusy(btn, false, "", "Find Duplicates");
+        }
+    }
+
+    function renderDuplicateGroups() {
+        const container = $("dupGroupsContainer");
+        const groups = state.lastDupReport?.groups || [];
+        if (!groups.length) {
+            container.innerHTML = `<div class="card empty-muted">No exact duplicates found for the selected folder and minimum size.</div>`;
+            return;
+        }
+
+        container.innerHTML = groups.map((g, gi) => {
+            const shortHash = (g.sha256 || "").slice(0, 12);
+            const selectedInGroup = g.files.filter((f) => state.selectedDupPaths.has(f.path)).length;
+            return `
+                <article class="card dup-group-card" style="animation-delay:${Math.min(gi * 32, 240)}ms">
+                    <div class="dup-group-header">
+                        <div class="dup-group-title">
+                            <span class="pill-tag partial">${g.files.length} identical copies</span>
+                            <span class="dup-group-hash" title="${escapeHtml(g.sha256)}">SHA-256: ${escapeHtml(shortHash)}…</span>
+                        </div>
+                        <div class="dup-group-stats">
+                            <span>Each: <strong>${formatBytes(g.sizeBytes)}</strong></span>
+                            <span class="amber-text">Wasted: <strong>${formatBytes(g.wastedBytes)}</strong></span>
+                        </div>
+                    </div>
+                    <div class="dup-files-list">
+                        ${g.files.map((f, fi) => {
+                            const checked = state.selectedDupPaths.has(f.path);
+                            const isLastUnchecked = !checked && selectedInGroup >= g.files.length - 1;
+                            return `
+                                <div class="dup-file-row ${checked ? "checked" : ""}">
+                                    <label class="dup-file-check">
+                                        <input type="checkbox" class="dup-file-cb" data-group="${gi}" data-path="${escapeHtml(f.path)}" ${checked ? "checked" : ""} ${isLastUnchecked ? "disabled" : ""}>
+                                        <div class="dup-file-info">
+                                            <strong>${escapeHtml(f.fileName)}</strong>
+                                            <span class="dup-file-path" title="${escapeHtml(f.path)}">${escapeHtml(f.path)}</span>
+                                        </div>
+                                    </label>
+                                    <span class="pill-tag dup-keep-badge ${checked ? "warn" : (fi === 0 && selectedInGroup === 0 ? "ready" : "")}">
+                                        ${checked ? "Delete" : (isLastUnchecked ? "Kept Safe" : (fi === 0 ? "Oldest" : "Copy"))}
+                                    </span>
+                                </div>
+                            `;
+                        }).join("")}
+                    </div>
+                </article>
+            `;
+        }).join("");
+
+        container.querySelectorAll(".dup-file-cb").forEach((cb) => {
+            cb.addEventListener("change", () => {
+                const path = cb.dataset.path;
+                const gi = Number(cb.dataset.group);
+                const group = state.lastDupReport.groups[gi];
+                if (cb.checked) {
+                    const currentSelected = group.files.filter((f) => state.selectedDupPaths.has(f.path)).length;
+                    if (currentSelected >= group.files.length - 1) {
+                        cb.checked = false;
+                        showToast("At least 1 identical copy must remain unchecked in every group.", "info");
+                        return;
+                    }
+                    state.selectedDupPaths.add(path);
+                } else {
+                    state.selectedDupPaths.delete(path);
+                }
+                renderDuplicateGroups();
+                updateDupActionButtons();
+            });
+        });
+    }
+
+    function autoSelectDuplicateExtras() {
+        const groups = state.lastDupReport?.groups || [];
+        state.selectedDupPaths.clear();
+        groups.forEach((g) => {
+            // Keep index 0 (oldest modified copy), select the rest
+            g.files.slice(1).forEach((f) => state.selectedDupPaths.add(f.path));
+        });
+        renderDuplicateGroups();
+        updateDupActionButtons();
+        showToast(`Selected ${state.selectedDupPaths.size} extra duplicate copy/copies while keeping the oldest file in each group.`, "info");
+    }
+
+    function updateDupActionButtons() {
+        const hasGroups = Boolean(state.lastDupReport && state.lastDupReport.groups && state.lastDupReport.groups.length > 0);
+        const autoBtn = $("dupAutoSelectBtn");
+        const delBtn = $("deleteDupsBtn");
+        if (autoBtn) autoBtn.disabled = !hasGroups;
+        if (delBtn) {
+            delBtn.disabled = state.selectedDupPaths.size === 0;
+            delBtn.textContent = `Delete Selected (${state.selectedDupPaths.size})`;
+        }
+    }
+
+    function confirmDeleteDuplicates() {
+        const paths = Array.from(state.selectedDupPaths);
+        if (!paths.length) return;
+        const scope = state.lastDupReport?.scope || $("dupScopeSelect").value || "DOWNLOADS";
+
+        openModal(
+            "Confirm Duplicate File Deletion",
+            `<p>PulseClean will permanently delete <strong>${paths.length}</strong> selected duplicate file(s) inside <strong>${escapeHtml(scope)}</strong>.</p>
+             <p>The server re-verifies every SHA-256 hash on disk before deleting and guarantees at least <strong>1 identical copy</strong> stays untouched per group.</p>`,
+            [
+                { label: "Cancel", cls: "btn-secondary", onClick: closeModal },
+                {
+                    label: "Delete Duplicates",
+                    cls: "btn-danger",
+                    onClick: async () => {
+                        closeModal();
+                        await executeDuplicateDelete(scope, paths);
+                    }
+                }
+            ]
+        );
+    }
+
+    async function executeDuplicateDelete(scope, pathsToDelete) {
+        const btn = $("deleteDupsBtn");
+        setButtonBusy(btn, true, "Deleting...");
+        try {
+            const res = await api("/api/tools/duplicates/delete", {
+                method: "POST",
+                body: JSON.stringify({ scope, pathsToDelete })
+            });
+            showToast(`${res.message} Reclaimed ${formatBytes(res.reclaimedBytes)}.`, res.deletedCount > 0 ? "success" : "info");
+            state.selectedDupPaths.clear();
+            await Promise.all([runDuplicateScan(), loadHistory(), loadTelemetry()]);
+        } catch (err) {
+            showToast(err.message, "error");
+        } finally {
+            setButtonBusy(btn, false, "", `Delete Selected (${state.selectedDupPaths.size})`);
+            updateDupActionButtons();
         }
     }
 
@@ -921,7 +1500,7 @@
         openModal(
             "One-Click Turbo Boost",
             `<p>Run a coordinated cleanup and performance sweep across your selected temp folders, DNS cache, and idle RAM working sets.</p>
-             <label class="toggle-chip"><input type="checkbox" id="tbCleanTemp" checked><span>Clean selected temp &amp; browser caches (>24h)</span></label>
+             <label class="toggle-chip"><input type="checkbox" id="tbCleanTemp" checked><span>Clean selected temp &amp; browser caches (&gt;24h)</span></label>
              <label class="toggle-chip"><input type="checkbox" id="tbFlushDns" checked><span>${dnsLabel}</span></label>
              <label class="toggle-chip"><input type="checkbox" id="tbTrimMemory" checked><span>Optimize idle process memory working sets</span></label>
              <div class="control-group">
